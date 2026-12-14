@@ -2296,7 +2296,16 @@ mod tests {
         );
         let catalog: RuntimeCatalog =
             serde_json::from_str(include_str!("../../resources/tts-runtimes.json")).unwrap();
-        let runtime = compatible_release(&catalog, &plan).unwrap();
+        // This test simulates Windows even when the host is an unsupported Intel Mac.
+        let runtime = catalog
+            .releases
+            .iter()
+            .find(|r| {
+                r.os == h.os
+                    && r.arch == h.arch
+                    && r.tiers.iter().any(|tier| tier == plan.tier.name())
+            })
+            .unwrap();
         let quote = crate::download_setup::model_items(&m, &plan.downloads).unwrap();
         assert!(quote.iter().map(|i| i.bytes).sum::<u64>() + runtime.artifact.size < 800_000_000);
         crate::setup_preferences::save(
