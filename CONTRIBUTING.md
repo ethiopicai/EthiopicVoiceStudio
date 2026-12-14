@@ -43,11 +43,10 @@ or Hugging Face account to use an accepted integration.
 ## Checks
 
 The **Desktop preview packages** GitHub workflow builds separate Apple Silicon
-Mac, Intel Mac and Windows x64 installers. Run it manually for downloadable Actions
+Mac and Windows x64 installers. Run it manually for downloadable Actions
 artifacts. Enable **create_draft**, or push a version tag matching the app version,
 to attach the checked installers, SHA-256 checksums and metadata to a draft
-prerelease. Publication stays manual. Intel packages are for interface testing;
-they do not include qualified voice-tool runtimes. These preview packages do not
+prerelease. Publication stays manual. These preview packages do not
 replace production signing, notarization and acceptance checks.
 
 Run the checks relevant to your change; CI defines the complete required set in

@@ -55,8 +55,6 @@ transcripts and file paths are never included in update checks.
 ## Platforms
 
 - **macOS:** Apple Silicon, macOS 14 or later; the main preview platform.
-- **Intel Mac:** macOS 14 or later, interface preview only. Voice-tool setup is
-  not available on Intel Macs yet.
 - **Windows:** Windows 10 (version 2004 or later) and Windows 11, x64 preview.
   Transcription, Dictation and Text to Speech use tools matched to your computer.
 

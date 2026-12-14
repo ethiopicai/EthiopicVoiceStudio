@@ -14,7 +14,6 @@ import subprocess
 ROOT = Path(__file__).resolve().parent.parent
 TARGETS = {
     'aarch64-apple-darwin': {'arch': 'aarch64', 'cpu': 'arm64', 'label': 'Apple Silicon'},
-    'x86_64-apple-darwin': {'arch': 'x86_64', 'cpu': 'x86_64', 'label': 'Intel'},
 }
 ACCEPTANCE_CHECKS = (
     'redistribution_clearance', 'downloaded_runtime_signing', 'clean_machine_setup', 'interrupted_download_resume',
@@ -43,8 +42,8 @@ def run(*args, **kwargs):
 
 def selected_target(target=None):
     if platform.system() != 'Darwin' or platform.machine() not in ('arm64', 'x86_64'):
-        raise ValueError('Build macOS packages on an Apple Silicon or Intel Mac.')
-    target = target or ('aarch64-apple-darwin' if platform.machine() == 'arm64' else 'x86_64-apple-darwin')
+        raise ValueError('Build Apple Silicon packages on macOS.')
+    target = target or 'aarch64-apple-darwin'
     if target not in TARGETS:
         raise ValueError('Unsupported macOS build target.')
     return target, TARGETS[target]
@@ -82,7 +81,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--candidate', action='store_true', help='Local review only; never represents a signed public release')
     parser.add_argument('--acceptance-report', type=Path, help='Recorded results of the required release acceptance checks')
-    parser.add_argument('--target', choices=TARGETS, help='Defaults to this Mac architecture; Intel currently supports interface review only')
+    parser.add_argument('--target', choices=TARGETS, help='Apple Silicon application target')
     args = parser.parse_args()
     target, details = preflight(args.candidate, args.acceptance_report, args.target)
     config = json.loads((ROOT / 'apps/desktop/src-tauri/tauri.conf.json').read_text())
@@ -115,7 +114,7 @@ def main():
     # Tauri signs the complete bundle, including entitlements and hardened-runtime flags.
     # Re-signing here would discard that metadata from a local candidate.
     run('codesign', '--verify', '--deep', '--strict', str(bundle))
-    output = ROOT / '.release' / f'macos-{version}{"-intel" if details["arch"] == "x86_64" else ""}{"-candidate" if args.candidate else ""}'
+    output = ROOT / '.release' / f'macos-{version}{"-candidate" if args.candidate else ""}'
     output.mkdir(parents=True, exist_ok=True)
     if not args.candidate:
         upload = output / 'notarization-app.zip'
@@ -133,10 +132,9 @@ def main():
     (staging / 'Read Me.txt').write_text(
         f'EthiopicAI Voice Studio {version}\n\nDrag the app into Applications, then open it.\n'
         f'{details["label"]} Mac, macOS {minimum} or later.\n'
-        + ('Interface preview only. Voice-tool setup is not available for Intel Macs in this release.\n' if details['arch'] == 'x86_64' else
-           'Open Settings to download voice tools. After setup, recognition works offline.\nMemory needs and speed depend on the selected voice tools.\n')
+        + 'Open Settings to download voice tools. After setup, recognition works offline.\nMemory needs and speed depend on the selected voice tools.\n'
         + ('\nLOCAL REVIEW CANDIDATE. Not notarized or approved for public distribution.\n' if args.candidate else ''))
-    image = output / f'EthiopicAI-Voice-Studio-{version}-macos-{"arm64" if details["arch"] == "aarch64" else "x64"}{"-candidate" if args.candidate else ""}.dmg'
+    image = output / f'EthiopicAI-Voice-Studio-{version}-macos-arm64{"-candidate" if args.candidate else ""}.dmg'
     if image.exists():
         image.unlink()
     run('hdiutil', 'create', '-volname', 'EthiopicAI Voice Studio', '-srcfolder', str(staging), '-ov', '-format', 'UDZO', str(image))
@@ -151,7 +149,7 @@ def main():
     (output / (image.name + '.sha256')).write_text(f'{digest}  {image.name}\n')
     (output / 'build-status.json').write_text(json.dumps({
         'version': version, 'platform': 'macos', 'arch': details['arch'], 'target': target, 'public_release': not args.candidate,
-        'support_stage': 'interface-preview' if details['arch'] == 'x86_64' else 'preview',
+        'support_stage': 'preview',
         'installer': image.name, 'sha256': digest,
         'acceptance_report_sha256': hashlib.sha256(args.acceptance_report.read_bytes()).hexdigest() if args.acceptance_report and not args.candidate else None,
         'resource_catalog_configured': bool(json.loads((ROOT / 'apps/desktop/resources/asr-catalog.json').read_text())['releases'])}, indent=2) + '\n')

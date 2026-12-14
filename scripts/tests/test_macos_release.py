@@ -116,26 +116,21 @@ class ReleasePacks(unittest.TestCase):
 
     def test_wrong_build_platform_is_rejected(self):
         with patch.object(builder.platform, 'system', return_value='Windows'):
-            with self.assertRaisesRegex(ValueError, 'Apple Silicon or Intel Mac'):
+            with self.assertRaisesRegex(ValueError, 'Build Apple Silicon packages on macOS'):
                 builder.preflight(True)
 
-    def test_intel_candidate_is_distinct_and_cannot_bypass_public_runtime_checks(self):
-        config = self.root / 'apps/desktop/resources'
-        config.mkdir(parents=True)
-        (config / 'asr-catalog.json').write_text(json.dumps({'schema_version': 1, 'releases': [
-            {'os': 'macos', 'arch': 'aarch64', 'minimum_macos': '14.0'}]}))
-        with patch.object(builder, 'ROOT', self.root), patch.object(builder.platform, 'system', return_value='Darwin'), patch.object(builder.platform, 'machine', return_value='x86_64'):
-            target, details = builder.preflight(True)
-            self.assertEqual(target, 'x86_64-apple-darwin')
-            self.assertEqual(details['arch'], 'x86_64')
-            with self.assertRaisesRegex(ValueError, 'publish and pin'):
-                builder.preflight(False)
+    def test_intel_app_target_is_not_available(self):
+        with patch.object(builder.platform, 'system', return_value='Darwin'):
+            for host in ['arm64', 'x86_64']:
+                with patch.object(builder.platform, 'machine', return_value=host):
+                    with self.assertRaisesRegex(ValueError, 'Unsupported macOS build target'):
+                        builder.preflight(True, target='x86_64-apple-darwin')
 
     def test_candidate_can_cross_compile_but_acceptance_is_architecture_specific(self):
-        with patch.object(builder.platform, 'system', return_value='Darwin'), patch.object(builder.platform, 'machine', return_value='arm64'):
-            target, details = builder.preflight(True, target='x86_64-apple-darwin')
-            self.assertEqual(details['cpu'], 'x86_64')
-        report = self.root / 'acceptance-intel.json'
+        with patch.object(builder.platform, 'system', return_value='Darwin'), patch.object(builder.platform, 'machine', return_value='x86_64'):
+            target, details = builder.preflight(True, target='aarch64-apple-darwin')
+            self.assertEqual(details['cpu'], 'arm64')
+        report = self.root / 'acceptance-other-architecture.json'
         report.write_text(json.dumps({'schema_version': 1, 'app_version': '0.1.0-rc.1',
             'platform': 'macos', 'arch': 'x86_64', 'checks': {name: {'passed': True, 'evidence': 'fixture'} for name in builder.ACCEPTANCE_CHECKS}}))
         builder.check_acceptance(report, '0.1.0-rc.1', 'x86_64')

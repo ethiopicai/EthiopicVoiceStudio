@@ -55,17 +55,22 @@ class GitHubPackages(unittest.TestCase):
             self.fixture(target)
             packages.stage(target, self.commit, self.assets, self.root)
 
-    def test_three_architectures_produce_unique_checked_assets_and_honest_draft_notes(self):
+    def test_two_supported_platforms_produce_checked_assets_and_honest_draft_notes(self):
         self.all_packages()
         output = self.root / 'draft'
         self.assertEqual(packages.draft(self.assets, output, self.commit), 'v0.1.0-rc.2')
-        self.assertEqual(len(list(self.assets.iterdir())), 9)
+        self.assertEqual(len(list(self.assets.iterdir())), 6)
         notes = (output / 'RELEASE_NOTES.md').read_text()
-        self.assertIn('Interface testing only', notes)
+        self.assertNotIn('Intel', notes)
         self.assertIn('not notarized', notes)
         files = (output / 'release-files.txt').read_text().splitlines()
-        self.assertEqual(len(files), 9)
+        self.assertEqual(len(files), 6)
         self.assertTrue(all(Path(name).is_file() for name in files))
+
+    def test_removed_intel_preview_cannot_be_staged(self):
+        with self.assertRaisesRegex(ValueError, 'Unsupported package target'):
+            packages.stage('x86_64-apple-darwin', self.commit, self.assets, self.root)
+        self.assertFalse(self.assets.exists())
 
     def test_wrong_executable_architecture_is_rejected_before_packaging(self):
         for target in packages.TARGETS:
@@ -111,7 +116,7 @@ class GitHubPackages(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'metadata'):
             packages.draft(self.assets, self.root / 'draft', self.commit)
 
-    def test_missing_platform_cannot_make_a_partial_three_platform_release(self):
+    def test_missing_platform_cannot_make_a_partial_release(self):
         self.all_packages()
         next(self.assets.glob('*.json')).unlink()
         with self.assertRaisesRegex(ValueError, 'exactly one package'):

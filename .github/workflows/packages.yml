@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       create_draft:
-        description: Attach all three installers to a draft GitHub prerelease
+        description: Attach both installers to a draft GitHub prerelease
         type: boolean
         default: false
       tag:
@@ -26,9 +26,6 @@ jobs:
           - runner: macos-15
             target: aarch64-apple-darwin
             label: macos-arm64
-          - runner: macos-15-intel
-            target: x86_64-apple-darwin
-            label: macos-intel-interface-preview
           - runner: windows-2022
             target: x86_64-pc-windows-msvc
             label: windows-x64
@@ -98,7 +95,7 @@ jobs:
           pattern: studio-*
           path: .release/downloaded-packages
           merge-multiple: true
-      - name: Verify all three packages and prepare release notes
+      - name: Verify both packages and prepare release notes
         env:
           RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
         run: python scripts/prepare-github-packages.py draft --assets .release/downloaded-packages --output .release/draft --commit "$GITHUB_SHA" --tag "$RELEASE_TAG"

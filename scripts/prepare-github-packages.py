@@ -13,7 +13,6 @@ ROOT = Path(__file__).resolve().parents[1]
 MAX_ASSET_BYTES = 2 * 1024**3
 TARGETS = {
     'aarch64-apple-darwin': ('macos', 'aarch64', 'arm64', 'dmg', 'preview'),
-    'x86_64-apple-darwin': ('macos', 'x86_64', 'x64', 'dmg', 'interface-preview'),
     'x86_64-pc-windows-msvc': ('windows', 'x86_64', 'x64', 'exe', 'preview'),
 }
 
@@ -57,11 +56,11 @@ def stage(target, commit, output, root=ROOT):
     system, arch, support, stem, filename = identity(target, version)
     release = root / 'target' / target / 'release'
     if system == 'macos':
-        directory = root / '.release' / f'macos-{version}{"-intel" if arch == "x86_64" else ""}-candidate'
+        directory = root / '.release' / f'macos-{version}-candidate'
         status = json.loads((directory / 'build-status.json').read_text(encoding='utf-8'))
         if (status['version'], status['arch'], status.get('target'), status['public_release']) != (version, arch, target, False):
             raise ValueError('Mac candidate status does not match this package')
-        name = f'EthiopicAI-Voice-Studio-{version}-macos-{"arm64" if arch == "aarch64" else "x64"}-candidate.dmg'
+        name = f'EthiopicAI-Voice-Studio-{version}-macos-arm64-candidate.dmg'
         source = directory / name
         if digest(source) != status['sha256']:
             raise ValueError('Mac disk image differs from its verified candidate')
@@ -95,7 +94,7 @@ def draft(assets, output, commit, tag=None):
     if not re.fullmatch('[0-9a-f]{40}', commit):
         raise ValueError('Draft requires an exact source commit')
     records = [json.loads(p.read_text(encoding='utf-8')) for p in assets.glob('*.json')]
-    if len(records) != 3 or {r['target'] for r in records} != set(TARGETS):
+    if len(records) != len(TARGETS) or {r['target'] for r in records} != set(TARGETS):
         raise ValueError('Draft requires exactly one package for each supported build target')
     versions = {r['version'] for r in records}
     if len(versions) != 1:
@@ -127,7 +126,6 @@ def draft(assets, output, commit, tag=None):
 
 - Apple Silicon Mac: macOS 14 or later.
 - Windows: 64-bit Windows 10 (build 19041 or later) or Windows 11.
-- Intel Mac: macOS 14 or later. **Interface testing only; voice-tool setup is not available for Intel Macs yet.**
 
 Download the installer for your computer. Voice models and compatible runtimes are downloaded separately from Hugging Face after you review and approve setup.
 
