@@ -456,7 +456,7 @@ pub(crate) fn download_quote(
     use crate::download_setup::{Item, Plan};
     let m = manifest(&state.root, false)?;
     let h = hardware();
-    let small = kind == "speech" && small_tts_selected(&m, &h);
+    let small = kind == "speech" && selected_small_tts(&state.root, &m, &h);
     let selection = if small {
         small_tts_plan(&m, &h)?
     } else {
@@ -801,6 +801,9 @@ fn verify_model_file(
     )?;
     Ok(())
 }
+pub(crate) fn selected_small_tts(root: &Path, m: &Manifest, h: &Hardware) -> bool {
+    crate::setup_preferences::compact_speech(root) || small_tts_selected(m, h)
+}
 pub(crate) fn small_tts_selected(m: &Manifest, h: &Hardware) -> bool {
     if m.select_for_setup(h, resource_packs::studio::Task::Tts { opt_in: false })
         .is_ok_and(|s| s.variant.as_deref() == Some("tts-flow_lm-90m-amh-fp32"))
@@ -919,7 +922,7 @@ pub(crate) fn generation_status_for_hardware(
     m: &Manifest,
     h: &Hardware,
 ) -> Result<GenerationStatus, String> {
-    let small = small_tts_selected(m, h);
+    let small = selected_small_tts(&state.root, m, h);
     let plan = if small {
         small_tts_plan(m, h)?
     } else {
@@ -1045,7 +1048,7 @@ pub async fn prepare_voice_generation(
     crate::download_setup::require(&app, "speech", &approved_plan)?;
     let m = manifest(&state.root, false)?;
     let h = hardware();
-    if !small_tts_selected(&m, &h) {
+    if !selected_small_tts(&state.root, &m, &h) {
         return prepare_voice_edit_inner(state).await;
     }
     if !consent(&state.root) {
@@ -1137,7 +1140,7 @@ fn prepare_small_tts(task: &Task) -> Result<(), String> {
 
 fn guided_selection(state: &EditingState, m: &Manifest) -> Result<EditingSelection, String> {
     let h = hardware();
-    if small_tts_selected(m, &h) {
+    if selected_small_tts(&state.root, m, &h) {
         small_tts_plan(m, &h)
     } else {
         selection_for_hardware(state, m, &h)
@@ -1276,7 +1279,7 @@ pub(crate) fn install_guided(state: &EditingState, cancel: Arc<AtomicBool>) -> R
     let mut task = state.task()?;
     task.cancel = cancel;
     let m = manifest(&task.root, false)?;
-    if small_tts_selected(&m, &hardware()) {
+    if selected_small_tts(&state.root, &m, &hardware()) {
         prepare_small_tts(&task)
     } else {
         prepare_editing_task(&task)
@@ -1312,7 +1315,7 @@ pub(crate) fn check_guided(state: &EditingState, cancel: Arc<AtomicBool>) -> Res
 #[tauri::command]
 pub async fn get_default_voice(state: State<'_, EditingState>) -> Result<Value, String> {
     let m = manifest(&state.root, false)?;
-    if !small_tts_selected(&m, &hardware()) {
+    if !selected_small_tts(&state.root, &m, &hardware()) {
         return Err(
             "No default voice is supplied for this model. Choose a reference recording.".into(),
         );
@@ -1661,7 +1664,7 @@ fn request(task: &Task, req: Value) -> Result<Value, String> {
     // The native parent serializes editing and normal synthesis through this same process.
     let mut h = hardware();
     let desired = if req["action"] == "synthesize" {
-        if small_tts_selected(&m, &h) {
+        if selected_small_tts(&task.root, &m, &h) {
             Some("tts-flow_lm-90m-amh-fp32".into())
         } else {
             m.select_for_setup(&h, resource_packs::studio::Task::Tts { opt_in: false })?
@@ -1735,7 +1738,8 @@ fn request(task: &Task, req: Value) -> Result<Value, String> {
                 }
             }
         }
-        let plan = if req["action"] == "synthesize" && small_tts_selected(&m, &capacity) {
+        let plan = if req["action"] == "synthesize" && selected_small_tts(&task.root, &m, &capacity)
+        {
             small_tts_plan(&m, &capacity)?
         } else {
             m.select_editing(&capacity, opt_in(&task.root))?
@@ -2254,6 +2258,62 @@ pub async fn export_voice_edit_project(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn smaller_speech_profile_uses_only_small_tts_and_preserves_separate_editing_routing() {
+        let root = std::env::temp_dir().join(format!("compact-speech-{}", uuid::Uuid::new_v4()));
+        let voice_root = root.join("voice-edit");
+        let m = Manifest::parse(BUNDLED).unwrap();
+        let h = Hardware {
+            os: "windows".into(),
+            arch: "x86_64".into(),
+            total_ram_bytes: 32 * 1024_u64.pow(3),
+            free_ram_bytes: 32 * 1024_u64.pow(3),
+            physical_cores: Some(8),
+            avx2: Some(true),
+            nvidia: vec![resource_packs::studio::Nvidia {
+                index: 0,
+                compute_major: 8,
+                compute_minor: 0,
+                total_vram_bytes: 8 * 1024_u64.pow(3),
+                free_vram_bytes: 8 * 1024_u64.pow(3),
+            }],
+        };
+        crate::setup_preferences::save(
+            &root,
+            &crate::setup_preferences::Options {
+                profile: crate::setup_preferences::Profile::Compact,
+                recognition: false,
+                speech: true,
+            },
+        )
+        .unwrap();
+        assert!(selected_small_tts(&voice_root, &m, &h));
+        let plan = small_tts_plan(&m, &h).unwrap();
+        assert_eq!(plan.downloads, vec!["tts-flow_lm-90m-amh-fp32"]);
+        assert!(
+            m.select_editing(&h, false).unwrap().available,
+            "optional editing still uses real hardware"
+        );
+        let catalog: RuntimeCatalog =
+            serde_json::from_str(include_str!("../../resources/tts-runtimes.json")).unwrap();
+        let runtime = compatible_release(&catalog, &plan).unwrap();
+        let quote = crate::download_setup::model_items(&m, &plan.downloads).unwrap();
+        assert!(quote.iter().map(|i| i.bytes).sum::<u64>() + runtime.artifact.size < 800_000_000);
+        crate::setup_preferences::save(
+            &root,
+            &crate::setup_preferences::Options {
+                profile: crate::setup_preferences::Profile::Hardware,
+                recognition: true,
+                speech: true,
+            },
+        )
+        .unwrap();
+        assert!(
+            !selected_small_tts(&voice_root, &m, &h),
+            "GPU profile is an explicit choice"
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
     #[test]
     fn older_windows_gpu_uses_qualified_cpu_speech_instead_of_missing_cuda_tools() {
         let m = Manifest::parse(BUNDLED).unwrap();

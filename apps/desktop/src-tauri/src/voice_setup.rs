@@ -35,6 +35,9 @@ pub struct VoiceSetupState {
 }
 impl VoiceSetupState {
     pub fn new(root: PathBuf) -> Self {
+        let options = crate::setup_preferences::load(&root);
+        // Freeze first-install defaults before any progress file is created.
+        let _ = crate::setup_preferences::save(&root, &options);
         let mut saved: Saved = fs::read(root.join("voice-setup-progress.json"))
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
@@ -87,7 +90,7 @@ impl VoiceSetupState {
         use tauri::Emitter;
         if let (Ok(app), Ok(saved)) = (self.app.lock(), self.progress.lock()) {
             if let Some(app) = app.as_ref() {
-                let _=app.emit("studio-setup-progress",serde_json::json!({"state":saved.state,"stage":saved.stage,"downloadedBytes":saved.downloaded_bytes,"totalBytes":saved.total_bytes,"ready":saved.state=="completed","canInstall":true,"requiresConsent":false,"error":saved.error,"steps":steps(&saved,saved.state=="completed")}));
+                let _=app.emit("studio-setup-progress",serde_json::json!({"state":saved.state,"stage":saved.stage,"downloadedBytes":saved.downloaded_bytes,"totalBytes":saved.total_bytes,"ready":saved.state=="completed","canInstall":true,"requiresConsent":false,"error":saved.error,"steps":steps(&saved,saved.state=="completed"),"options":crate::setup_preferences::load(&self.root)}));
             }
         }
     }
@@ -130,6 +133,7 @@ pub struct Progress {
     requires_consent: bool,
     error: Option<String>,
     steps: Vec<Step>,
+    options: crate::setup_preferences::Options,
 }
 #[derive(Serialize)]
 pub struct Step {
@@ -141,17 +145,27 @@ pub struct Step {
 fn components(app: &tauri::AppHandle) -> Result<(bool, bool, bool, bool), String> {
     let state = app.state::<VoiceSetupState>();
     let manifest = crate::voice_editing::setup_manifest(&state.root)?;
-    let recognition =
-        crate::asr::get_asr_status(app.state::<crate::asr::AsrState>()).state == "ready";
+    let options = crate::setup_preferences::load(&state.root);
+    let hardware = crate::setup_preferences::recognition_hardware(&state.root, &state.hardware);
+    let recognition = crate::asr::get_asr_status(app.state::<crate::asr::AsrState>()).state
+        == "ready"
+        && crate::resource_setup::matches_selected_release(&state.root, &manifest, &hardware);
     let speech = crate::voice_editing::generation_status_for_hardware(
         &app.state::<crate::voice_editing::EditingState>(),
         &manifest,
         &state.hardware,
     )?;
-    let available = (recognition
-        || crate::resource_setup::has_hardware_release(&manifest, &state.hardware))
-        && (speech.ready || speech.can_prepare);
-    Ok((recognition, speech.ready, available, !speech.consent))
+    let available = (!options.recognition
+        || recognition
+        || crate::resource_setup::has_hardware_release(&manifest, &hardware))
+        && (!options.speech || speech.ready || speech.can_prepare);
+    let (recognition, speech_ready) = options.readiness(recognition, speech.ready);
+    Ok((
+        recognition,
+        speech_ready,
+        available,
+        options.speech && !speech.consent,
+    ))
 }
 
 pub(crate) fn download_quote(
@@ -180,7 +194,7 @@ pub(crate) fn download_quote(
         .unwrap_or_default();
     crate::download_setup::Plan::new(
         "voice-tools",
-        "Transcription, Dictation and Text to Speech",
+        &crate::setup_preferences::load(&root).title(),
         available,
         reason,
         plans.into_iter().flat_map(|p| p.items).collect(),
@@ -189,6 +203,7 @@ pub(crate) fn download_quote(
 fn installed_components(app: &tauri::AppHandle) -> Result<(bool, bool), String> {
     let (mut recognition, mut speech, _, _) = components(app)?;
     let state = app.state::<VoiceSetupState>();
+    let options = crate::setup_preferences::load(&state.root);
     // A failed practice run can be a temporary memory problem or a damaged cache.
     // Verify existing files only on retry, so intact models are not downloaded again.
     if state
@@ -198,12 +213,12 @@ fn installed_components(app: &tauri::AppHandle) -> Result<(bool, bool), String> 
         .state
         == "failed"
     {
-        if recognition {
+        if options.recognition && recognition {
             recognition =
                 crate::asr::verified_dictation_runtime(&state.root, &AtomicBool::new(false))
                     .is_ok();
         }
-        if speech {
+        if options.speech && speech {
             speech = crate::voice_editing::guided_integrity(
                 &app.state::<crate::voice_editing::EditingState>(),
             )
@@ -263,12 +278,12 @@ pub fn get_voice_setup(
     Ok(Progress {
         state: status.into(),
         stage: if ready {
-            "Ready. Transcribe, dictate and synthesize speech offline.".into()
+            "Ready. Your selected tools work offline.".into()
         } else if !available {
             "Setup needs compatible voice tools for this computer. Check again after an app update."
                 .into()
         } else if saved.stage.is_empty() || status == "idle" {
-            "One setup for transcription, dictation and Text to Speech.".into()
+            "Choose the tools you need. You can add more later.".into()
         } else {
             saved.stage.clone()
         },
@@ -279,6 +294,7 @@ pub fn get_voice_setup(
         requires_consent,
         error: saved.error.clone(),
         steps: steps(&saved, ready),
+        options: crate::setup_preferences::load(&state.root),
     })
 }
 fn display_progress(saved: Saved, ready: bool, running: bool) -> Saved {
@@ -290,6 +306,33 @@ fn display_progress(saved: Saved, ready: bool, running: bool) -> Saved {
 }
 fn all_ready(recognition: bool, speech: bool, running: bool, state: &str) -> bool {
     recognition && speech && !running && matches!(state, "" | "idle" | "completed" | "installed")
+}
+#[tauri::command]
+pub fn set_voice_setup_options(
+    app: tauri::AppHandle,
+    state: State<'_, VoiceSetupState>,
+    options: crate::setup_preferences::Options,
+) -> Result<(), String> {
+    options.validate()?;
+    if state.running.load(Ordering::SeqCst)
+        || app.state::<crate::voice_editing::EditingState>().is_busy()
+        || app
+            .state::<crate::resource_setup::SetupState>()
+            .is_running()
+    {
+        return Err(
+            "Wait for the current voice task or setup to finish before changing downloads.".into(),
+        );
+    }
+    if options != crate::setup_preferences::load(&state.root) {
+        crate::setup_preferences::save(&state.root, &options)?;
+        *state
+            .progress
+            .lock()
+            .map_err(|_| "Setup status unavailable")? = Saved::default();
+        state.save(true);
+    }
+    Ok(())
 }
 #[tauri::command]
 pub fn pause_voice_setup(app: tauri::AppHandle, state: State<'_, VoiceSetupState>) {
@@ -384,18 +427,16 @@ fn run(
     lock.try_lock_exclusive()
         .map_err(|_| "Another Studio window is preparing these tools. Wait and retry.")?;
     let (recognition, speech) = installed;
+    let options = crate::setup_preferences::load(&state.root);
+    let hardware = crate::setup_preferences::recognition_hardware(&state.root, &state.hardware);
     let (_, _, _, needs_consent) = components(app)?;
     let editing = app.state::<crate::voice_editing::EditingState>();
     let manifest = crate::voice_editing::setup_manifest(&state.root)?;
     let recognition_space = if recognition {
         0
     } else {
-        crate::resource_setup::required_storage_for_hardware(
-            &state.root,
-            &manifest,
-            &state.hardware,
-        )
-        .ok_or("Recognition tools are not available for this computer yet")?
+        crate::resource_setup::required_storage_for_hardware(&state.root, &manifest, &hardware)
+            .ok_or("Recognition tools are not available for this computer yet")?
     };
     let speech_space = if speech {
         0
@@ -453,11 +494,15 @@ fn run(
     state.phase(
         2,
         "checking",
-        "Trying a short recording and a little speech offline…",
+        "Checking your selected tools with a short offline practice run…",
     );
-    crate::resource_setup::check_guided(&state.root, &state.cancel)?;
+    if options.recognition {
+        crate::resource_setup::check_guided(&state.root, &state.cancel)?;
+    }
     state.cancelled()?;
-    crate::voice_editing::check_guided(&editing, state.cancel.clone())?;
+    if options.speech {
+        crate::voice_editing::check_guided(&editing, state.cancel.clone())?;
+    }
     state.cancelled()?;
     let (recognition, speech, _, _) = components(app)?;
     if !recognition || !speech {
@@ -545,18 +590,27 @@ pub(crate) fn check_and_repair(app: &tauri::AppHandle) -> Result<(&'static str, 
             "Set up your voice tools when you are ready.".into(),
         ));
     }
-    let recognition = crate::asr::verified_dictation_runtime(&state.root, &state.cancel).is_ok();
-    let speech = match crate::voice_editing::guided_integrity(
-        &app.state::<crate::voice_editing::EditingState>(),
-    ) {
-        Ok(()) => true,
-        Err(error) if error == "A voice-editing task is already running." => {
-            return Ok((
-                "waiting",
-                "Voice tools will be checked after the current recording.".into(),
-            ))
+    let options = crate::setup_preferences::load(&state.root);
+    let hardware = crate::setup_preferences::recognition_hardware(&state.root, &state.hardware);
+    let manifest = crate::voice_editing::setup_manifest(&state.root)?;
+    let recognition = !options.recognition
+        || (crate::resource_setup::matches_selected_release(&state.root, &manifest, &hardware)
+            && crate::asr::verified_dictation_runtime(&state.root, &state.cancel).is_ok());
+    let speech = if !options.speech {
+        true
+    } else {
+        match crate::voice_editing::guided_integrity(
+            &app.state::<crate::voice_editing::EditingState>(),
+        ) {
+            Ok(()) => true,
+            Err(error) if error == "A voice-editing task is already running." => {
+                return Ok((
+                    "waiting",
+                    "Voice tools will be checked after the current recording.".into(),
+                ))
+            }
+            Err(_) => false,
         }
-        Err(_) => false,
     };
     let unfinished_check = matches!(saved.state.as_str(), "paused" | "failed" | "checking");
     if recognition && speech && !unfinished_check {

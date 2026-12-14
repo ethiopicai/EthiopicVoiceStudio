@@ -51,7 +51,7 @@ test('unavailable releases explain their status without suggesting a download ca
 });
 
 
-test('recognition alone cannot complete the everyday voice setup', () => {
+test('native readiness reflects selected tools rather than every possible tool', () => {
   const notice=voiceSetupNotice(ready,progress('idle',{downloadedBytes:0,ready:false}));
   assert.equal(notice.visible,true);
   assert.equal(notice.toolsReady,false);

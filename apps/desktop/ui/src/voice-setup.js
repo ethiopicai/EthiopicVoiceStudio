@@ -21,7 +21,7 @@ export function voiceSetupNotice(status, progress) {
     phase = 'ready'; title = 'Voice tools are ready'; description = 'Ready to work offline.';
   } else if (progress?.ready===false || status && status.state !== 'unknown') {
     phase = 'missing'; title = 'Set up your voice tools';
-    description = 'Set up transcription, dictation and Text to Speech once, then work offline.'; action = 'Set up voice tools';
+    description = 'Choose the tools you need, review the download size, then work offline.'; action = 'Set up voice tools';
     if (progress && !progress.canInstall) {description=progress.stage || 'Open setup to check which tools are available for this computer.';action='View setup';}
   }
   return {visible: phase !== 'ready', toolsReady, working:active&&progress?.state!=='downloading', phase, title, description, action, downloadedBytes, totalBytes, percent};

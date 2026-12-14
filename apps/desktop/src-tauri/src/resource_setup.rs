@@ -65,6 +65,28 @@ fn selected_release<'a>(
             })
     })
 }
+pub(crate) fn matches_selected_release(root: &Path, m: &Manifest, h: &Hardware) -> bool {
+    let (Ok(catalog), Ok(routes)) = (
+        Catalog::parse(CATALOG),
+        serde_json::from_str::<RecognitionRoutes>(ROUTES),
+    ) else {
+        return false;
+    };
+    let Some(release) = selected_release(&catalog, &routes, m, h) else {
+        return false;
+    };
+    fs::read(root.join("asr/active/installation.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .is_some_and(|v| {
+            v["os"] == release.os
+                && v["arch"] == release.arch
+                && v["hardware_profile"].as_str() == release.profile.as_deref()
+        })
+}
+fn selected_hardware(root: &Path) -> Hardware {
+    crate::setup_preferences::recognition_hardware(root, &crate::hardware::inspect())
+}
 pub(crate) fn has_hardware_release(m: &Manifest, h: &Hardware) -> bool {
     let (Ok(catalog), Ok(routes)) = (
         Catalog::parse(CATALOG),
@@ -114,6 +136,9 @@ pub struct SetupState {
     running: Arc<AtomicBool>,
 }
 impl SetupState {
+    pub(crate) fn is_running(&self) -> bool {
+        self.running.load(Ordering::SeqCst)
+    }
     pub fn new(root: PathBuf) -> Self {
         let selected = Catalog::parse(CATALOG).ok().and_then(|catalog| {
             if catalog.releases.is_empty() {
@@ -121,7 +146,7 @@ impl SetupState {
             }
             let routes = serde_json::from_str::<RecognitionRoutes>(ROUTES).ok()?;
             let m = crate::voice_editing::setup_manifest(&root).ok()?;
-            selected_release(&catalog, &routes, &m, &crate::hardware::inspect()).cloned()
+            selected_release(&catalog, &routes, &m, &selected_hardware(&root)).cloned()
         });
         let total = selected
             .as_ref()
@@ -218,7 +243,7 @@ pub fn start_resource_setup(
     approved_plan: String,
 ) -> Result<(), String> {
     crate::download_setup::require(&app, "recognition", &approved_plan)?;
-    let h = crate::hardware::inspect();
+    let h = selected_hardware(&state.root);
     let m = crate::voice_editing::setup_manifest(&state.root)?;
     crate::hardware_setup::platform_check(&h, sysinfo::System::os_version().as_deref())?;
     let catalog = Catalog::parse(CATALOG)?;
@@ -288,7 +313,7 @@ pub fn start_resource_setup(
 }
 pub(crate) fn download_quote(root: &Path) -> Result<crate::download_setup::Plan, String> {
     use crate::download_setup::{Item, Plan};
-    let h = crate::hardware::inspect();
+    let h = selected_hardware(root);
     let m = crate::voice_editing::setup_manifest(root)?;
     let catalog = Catalog::parse(CATALOG)?;
     let routes: RecognitionRoutes =
@@ -333,7 +358,7 @@ pub(crate) fn download_quote(root: &Path) -> Result<crate::download_setup::Plan,
 }
 
 fn guided_release(root: &Path) -> Result<Release, String> {
-    let h = crate::hardware::inspect();
+    let h = selected_hardware(root);
     crate::hardware_setup::platform_check(&h, sysinfo::System::os_version().as_deref())?;
     let manifest = crate::voice_editing::setup_manifest(root)?;
     let catalog = Catalog::parse(CATALOG)?;
@@ -718,6 +743,72 @@ pub fn recover_on_start(root: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn compact_profile_has_published_quantized_packs_without_cuda_on_every_supported_tier() {
+        let root = std::env::temp_dir().join(format!("compact-routing-{}", uuid::Uuid::new_v4()));
+        crate::setup_preferences::save(
+            &root,
+            &crate::setup_preferences::Options {
+                profile: crate::setup_preferences::Profile::Compact,
+                recognition: true,
+                speech: false,
+            },
+        )
+        .unwrap();
+        let m = Manifest::parse(include_str!("../../resources/studio-manifest.json")).unwrap();
+        let catalog = Catalog::parse(CATALOG).unwrap();
+        let routes: RecognitionRoutes = serde_json::from_str(ROUTES).unwrap();
+        for (os, ram, cores, avx, gpu) in [
+            ("macos", 8, 4, None, None),
+            ("windows", 4, 2, Some(false), None),
+            ("windows", 8, 4, Some(true), None),
+            ("windows", 32, 8, Some(true), None),
+            ("windows", 32, 8, Some(true), Some(6)),
+            ("windows", 32, 8, Some(true), Some(7)),
+            ("windows", 32, 8, Some(true), Some(8)),
+        ] {
+            let h = Hardware {
+                os: os.into(),
+                arch: if os == "macos" { "aarch64" } else { "x86_64" }.into(),
+                total_ram_bytes: ram * 1024_u64.pow(3),
+                free_ram_bytes: ram * 1024_u64.pow(3),
+                physical_cores: Some(cores),
+                avx2: avx,
+                nvidia: gpu
+                    .map(|major| resource_packs::studio::Nvidia {
+                        index: 0,
+                        compute_major: major,
+                        compute_minor: 5,
+                        total_vram_bytes: 8 * 1024_u64.pow(3),
+                        free_vram_bytes: 8 * 1024_u64.pow(3),
+                    })
+                    .into_iter()
+                    .collect(),
+            };
+            let selected = crate::setup_preferences::recognition_hardware(&root, &h);
+            let release =
+                selected_release(&catalog, &routes, &m, &selected).expect("published compact pack");
+            let bytes: u64 = release.packs.iter().map(|p| p.size).sum();
+            assert!(bytes < 1_400_000_000, "{os}: {bytes}");
+            assert!(release.packs.iter().all(|p| !p.url.contains("cuda")));
+            for task in [
+                resource_packs::studio::Task::Transcription,
+                resource_packs::studio::Task::Dictation,
+            ] {
+                assert!(m
+                    .select_for_setup(&selected, task)
+                    .unwrap()
+                    .variant
+                    .unwrap()
+                    .ends_with("int8_onnx"));
+            }
+            if gpu == Some(8) {
+                let full = selected_release(&catalog, &routes, &m, &h).unwrap();
+                assert!(full.packs.iter().map(|p| p.size).sum::<u64>() > bytes * 3);
+            }
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
     #[test]
     fn bundled_catalog_has_no_mutable_or_unknown_resources() {
         Catalog::parse(CATALOG).expect("The app must never embed a malformed resource catalogue");

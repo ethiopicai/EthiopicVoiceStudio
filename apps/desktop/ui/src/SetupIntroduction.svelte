@@ -8,7 +8,7 @@
 </script>
 <dialog bind:this={dialog} aria-labelledby="setup-introduction-title" oncancel={event=>{event.preventDefault();void finish(false);}}>
  <h2 id="setup-introduction-title">Set up your voice tools</h2>
- <p>The app is installed. To use local voice tools, download the models and speech engine selected for your computer.</p>
+ <p>The app is installed. To use local voice tools, choose the tools you need and a smaller or hardware-optimized download. Optional tools can be added later.</p>
  <p>Before each download, we’ll show what it contains and its size, and ask for your permission. Voice tools only download after you choose <strong>Download and set up</strong>.</p>
  <p>You can do this later in Settings. Once the resources are installed, supported tools work offline.</p>
  <div><button class="secondary" onclick={()=>void finish(false)}>Not now</button><button onclick={()=>void finish(true)}>Review downloads</button></div>

@@ -24,6 +24,7 @@ mod recording_titles;
 mod recording_transfer;
 mod resource_setup;
 mod resource_verification;
+mod setup_preferences;
 mod speech_text;
 mod speech_versions;
 mod studio_manifest;
@@ -180,6 +181,7 @@ fn main() {
             hardware_setup::get_setup_plan,
             resource_setup::get_resource_setup,
             voice_setup::get_voice_setup,
+            voice_setup::set_voice_setup_options,
             voice_setup::start_voice_setup,
             voice_setup::pause_voice_setup,
             resource_setup::start_resource_setup,

@@ -126,8 +126,11 @@ fn inspect_setup(app: tauri::AppHandle) -> Result<SetupPlan, String> {
     let compatible = platform_check(&h, version.as_deref());
     let supported = compatible.is_ok();
     let m = crate::voice_editing::setup_manifest(&root)?;
-    let mut routing = routing::route(&m, &h, false, false)?;
-    if crate::voice_editing::small_tts_selected(&m, &h)
+    let selected_hardware = crate::setup_preferences::recognition_hardware(&root, &h);
+    let mut routing = routing::route(&m, &selected_hardware, false, false)?;
+    // Optional editing still describes the real GPU, independently of the smaller everyday profile.
+    routing.editing = routing::route(&m, &h, false, false)?.editing;
+    if crate::voice_editing::selected_small_tts(&root.join("voice-edit"), &m, &h)
         && routing.speech.variant.as_deref() != Some("tts-flow_lm-90m-amh-fp32")
     {
         let mut cpu = h.clone();
@@ -166,7 +169,8 @@ fn inspect_setup(app: tauri::AppHandle) -> Result<SetupPlan, String> {
         &h,
     )?)
     .map_err(|_| "Speech status unavailable")?;
-    let recognition_available = crate::resource_setup::has_hardware_release(&m, &h);
+    let recognition_available = crate::resource_setup::has_hardware_release(&m, &selected_hardware);
+    let options = crate::setup_preferences::load(&root);
     let mut features = Vec::new();
     for (id, title, selection) in [
         ("transcription", "Transcription", &routing.transcription),
@@ -177,6 +181,7 @@ fn inspect_setup(app: tauri::AppHandle) -> Result<SetupPlan, String> {
             generation["ready"] == true
         } else {
             asr["state"] == "ready"
+                && crate::resource_setup::matches_selected_release(&root, &m, &selected_hardware)
         };
         let available = if id == "speech" {
             generation["canPrepare"] == true
@@ -194,7 +199,8 @@ fn inspect_setup(app: tauri::AppHandle) -> Result<SetupPlan, String> {
         let mut required = storage_required(missing_model_bytes(&root, &m, &selection.downloads))
             .saturating_add(runtime_space);
         if id != "speech" {
-            if let Some(bytes) = crate::resource_setup::required_storage_for_hardware(&root, &m, &h)
+            if let Some(bytes) =
+                crate::resource_setup::required_storage_for_hardware(&root, &m, &selected_hardware)
             {
                 required = bytes;
             }
@@ -202,6 +208,12 @@ fn inspect_setup(app: tauri::AppHandle) -> Result<SetupPlan, String> {
         let can_install = supported && selection.variant.is_some() && available && free >= required;
         let message = if ready {
             "Installed tools are ready. Existing resources are kept.".into()
+        } else if !(if id == "speech" {
+            options.speech
+        } else {
+            options.recognition
+        }) {
+            "Optional. Add this tool in setup whenever you need it.".into()
         } else if !supported {
             compatible.as_ref().err().cloned().unwrap_or_default()
         } else if selection.variant.is_none() {

@@ -26,9 +26,12 @@ download, and continue later. Once the required resources are installed,
 supported tools run locally and work offline. Your recordings and transcripts
 stay on your computer.
 
-Setup prepares Transcription, Dictation and Text to Speech together. It shows
-download, preparation and check steps, and reports **Ready** only after the
-required resources pass an offline practice run.
+Choose Transcription & Dictation, Text to Speech, or both. New installations
+start with the **Smaller download** profile and recognition only. The
+**Hardware optimized** profile can use compatible GPU models and larger runtimes.
+Voice Cleanup, Voice Editing and noise reduction are optional downloads you can
+add later. Setup reports **Ready** after the selected tools pass an offline
+practice run, and remembers your choices when you pause or restart.
 
 Studio checks installed voice resources at startup and once every 24 hours while
 open. It can repair previously approved resources in the background; new or

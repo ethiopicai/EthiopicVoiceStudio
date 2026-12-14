@@ -3,6 +3,7 @@ export function seedDownloadReview(showIntroduction=false){
  window.downloadRequests=[];window.downloadQuoteFails=false;window.downloadAvailable=true;window.introductionSeen=!showIntroduction;
  const base=window.__TAURI_INTERNALS__.invoke;
  window.__TAURI_INTERNALS__.invoke=async(command,args={})=>{
+  if(command==='set_voice_setup_options')return;
   if(command==='get_setup_introduction')return !window.introductionSeen;
   if(command==='acknowledge_setup_introduction'){window.introductionSeen=true;return;}
   if(command==='get_asset_download_plan'){

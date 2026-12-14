@@ -11,7 +11,7 @@ for(const os of ['macos','windows'])test(`${os}: full setup waits for speech inf
  try{
   const page=await browser.newPage({viewport:{width:1300,height:1000}});
   await page.addInitScript(os=>{
-   window.setup={state:'idle',stage:'Set up your voice tools.',downloadedBytes:0,totalBytes:100,canInstall:true,ready:false,requiresConsent:true,step:0};
+   window.setup={options:{profile:'hardware',recognition:true,speech:true},state:'idle',stage:'Set up your voice tools.',downloadedBytes:0,totalBytes:100,canInstall:true,ready:false,requiresConsent:true,step:0};
    window.changeSetup=update=>{Object.assign(window.setup,update);window.dispatchEvent(new Event('studio-tools-changed'));};
    window.hardwareChecks=0;window.recognitionReady=false;
    window.__TAURI_INTERNALS__={invoke:async(command,args)=>{
@@ -30,7 +30,7 @@ for(const os of ['macos','windows'])test(`${os}: full setup waits for speech inf
   await page.addInitScript(seedDownloadReview);await page.goto(server.resolvedUrls.local[0]);
   const setup=page.getByRole('region',{name:'Voice tools setup',exact:true});await setup.waitFor();
   const button=setup.getByRole('button',{name:'Download voice tools',exact:true});assert.equal(await button.isDisabled(),true);
-  await setup.getByRole('checkbox').check();await button.click();const review=page.getByRole('dialog',{name:'Review your download'});await review.getByText('Maximum download',{exact:true}).waitFor();
+  await setup.getByRole('checkbox').last().check();await button.click();const review=page.getByRole('dialog',{name:'Review your download'});await review.getByText('Maximum download',{exact:true}).waitFor();
   assert.deepEqual(await page.evaluate(()=>window.downloadRequests),[]);await review.getByRole('button',{name:'Download and set up',exact:true}).click();
   assert.deepEqual(await page.evaluate(()=>window.downloadRequests),[{command:'start_voice_setup',args:{approvedPlan:'quote-voice-tools',acceptedConsent:true}}]);
   await setup.getByRole('button',{name:'Pause download',exact:true}).click();await setup.getByRole('button',{name:'Continue setup',exact:true}).waitFor();
