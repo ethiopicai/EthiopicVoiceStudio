@@ -577,7 +577,7 @@ fn resolve_editing(
     );
     Ok((name, bytes, context))
 }
-fn resolve_path(root: &Path, value: &str) -> Result<Package, String> {
+fn local_audio_path(value: &str) -> Result<(String, PathBuf, PathBuf), String> {
     let value = value.trim();
     let value = if value.len() > 1
         && ((value.starts_with('"') && value.ends_with('"'))
@@ -623,6 +623,14 @@ fn resolve_path(root: &Path, value: &str) -> Result<Package, String> {
     {
         return Err("Choose the recording file itself rather than a symbolic link.".into());
     }
+    Ok((name, path, canonical))
+}
+pub(crate) fn transcription_source(value: &str) -> Result<(String, Vec<u8>), String> {
+    let (name, path, _) = local_audio_path(value)?;
+    Ok((name, read_bounded(&path, AUDIO_LIMIT)?))
+}
+fn resolve_path(root: &Path, value: &str) -> Result<Package, String> {
+    let (name, path, canonical) = local_audio_path(value)?;
     if let Ok(base) = root.canonicalize() {
         if let Ok(relative) = canonical.strip_prefix(base) {
             let parts = relative
@@ -780,6 +788,7 @@ pub fn adopt(root: &Path, audio_id: &str) -> Result<Option<transcripts::Transcri
     });
     let model = if let Some(snapshot) = snapshot {
         transcripts::ModelTranscript {
+            audio_selection: None,
             processing: snapshot.processing.clone(),
             model: snapshot.model.clone(),
             text: snapshot.original_text.clone(),
@@ -796,6 +805,7 @@ pub fn adopt(root: &Path, audio_id: &str) -> Result<Option<transcripts::Transcri
         }
     } else {
         transcripts::ModelTranscript {
+            audio_selection: None,
             processing: None,
             model: Some("studio-transfer".into()),
             model_version: "imported".into(),
@@ -943,6 +953,7 @@ mod tests {
                 .create(
                     &audio,
                     &transcripts::ModelTranscript {
+                        audio_selection: None,
                         processing: None,
                         model: Some("amharic-ctc".into()),
                         model_version: "v0.2".into(),

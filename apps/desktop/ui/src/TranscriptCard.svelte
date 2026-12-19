@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {uiText} from './interface-language.js';
   import { onMount, untrack } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { correctionError, playbackSpan } from './transcript.js';
@@ -14,6 +15,7 @@
   let {transcript,expanded,onToggle,onUpdated,onDelete,deleteDisabled=false,number=1,checked=false,selectionDisabled=false,onChecked,onTranscribe}:{transcript:Transcript;expanded:boolean;onToggle:()=>void;onUpdated:(value:Transcript)=>void;onDelete:()=>void;deleteDisabled?:boolean;number?:number;checked?:boolean;selectionDisabled?:boolean;onChecked?:(checked:boolean)=>void;onTranscribe?:()=>void}=$props();
   let mounted=$state(false),player=$state<WaveformPlayer>(),audioUrl=$state(''),loading=$state(false),audioError=$state(''),error=$state('');
   let selected=$state<TimedWord|null>(null),correction=$state(''),selectedRevision=$state<number|null>(null),saving=$state(false),loadAttempt=$state(0);
+  let audioPreview=$state<import('./audio-preview').AudioPreview|null>(null);
   let highlightWords=$state(true),playbackPosition=$state(0),playbackRunning=$state(false);
   const audioId=$derived(transcript.id);
   const cardTitle=$derived(displayRecordingTitle($recordingTitles,'transcript',transcript.id,transcript.source_recording_id?displayRecordingTitle($recordingTitles,'recording',transcript.source_recording_id,transcript.name):transcript.name));
@@ -47,8 +49,8 @@
     const id=audioId,enabled=expanded,ready=mounted,attempt=loadAttempt;
     if(!enabled||!ready)return;
     let current=true,url='';loading=true;audioError='';
-    void invoke<{name:string;bytes:number[];sourceMedia?:import('./recording-transfer.js').RecordingContext}>('get_transcript_audio',{id}).then(source=>{
-      if(!current)return;sourceMedia=source.sourceMedia??null;url=URL.createObjectURL(new Blob([new Uint8Array(source.bytes)],{type:'audio/wav'}));audioUrl=url;
+    void invoke<{name:string;bytes:number[];sourceMedia?:import('./recording-transfer.js').RecordingContext;mediaType?:string;preview?:import('./audio-preview').AudioPreview}>('get_transcript_audio',{id}).then(source=>{
+      if(!current)return;sourceMedia=source.sourceMedia??null;audioPreview=source.preview??null;url=URL.createObjectURL(new Blob([new Uint8Array(source.bytes)],{type:source.mediaType??'audio/wav'}));audioUrl=url;
     }).catch(()=>{if(current)audioError='Recording could not be opened. You can still read and correct the transcript.';}).finally(()=>{if(current)loading=false;});
     return()=>{current=false;untrack(()=>player?.stop());if(url)URL.revokeObjectURL(url);audioUrl='';playbackRunning=false;playbackPosition=0;};
   });
@@ -71,32 +73,33 @@
   onMount(()=>{mounted=true;return()=>{mounted=false;clearTimeout(noticeTimer);player?.stop();};});
 </script>
 
-<article class="transcript-card recording-card" class:expanded class:batch-selected={checked} id={`transcript-${transcript.id}`} data-transcript-id={transcript.id} aria-label={`Recording ${number}`}>
+<article class="transcript-card recording-card" class:expanded class:batch-selected={checked} id={`transcript-${transcript.id}`} data-transcript-id={transcript.id} aria-label={$uiText('Recording {number}',{number})}>
   <header class="card-header">
-    {#if onChecked}<input class="batch-checkbox" type="checkbox" aria-label={`Select recording ${number}`} {checked} disabled={selectionDisabled||saving||actionBusy} onchange={event=>onChecked?.(event.currentTarget.checked)}/>{/if}
+    {#if onChecked}<input class="batch-checkbox" type="checkbox" aria-label={$uiText('Select recording {number}',{number})} {checked} disabled={selectionDisabled||saving||actionBusy} onchange={event=>onChecked?.(event.currentTarget.checked)}/>{/if}
     <button class="transcript-card-heading" onclick={onToggle} aria-expanded={expanded} aria-controls={`transcript-body-${transcript.id}`}>
-      <span class="recording-label" class:custom-title={hasCustomTitle} title={transcript.name}>{hasCustomTitle?cardTitle:`Recording ${number}`}</span>{#if createdAt}<time datetime={createdAt.toISOString()}>{createdAt.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</time>{/if}{#if !hasCustomTitle}<span class="filename" title={transcript.name}>{transcript.name}</span>{/if}<span class="card-chevron" aria-hidden="true">{expanded?'⌃':'⌄'}</span>
+      <span class="recording-label" class:custom-title={hasCustomTitle} title={transcript.name}>{hasCustomTitle?cardTitle:$uiText('Recording {number}',{number})}</span>{#if createdAt}<time datetime={createdAt.toISOString()}>{createdAt.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</time>{/if}{#if !hasCustomTitle}<span class="filename" title={transcript.name}>{transcript.name}</span>{/if}<span class="card-chevron" aria-hidden="true">{expanded?'⌃':'⌄'}</span>
     </button>
-    <div class="card-actions"><RenameRecording name={cardTitle} kind="transcript" id={transcript.id} disabled={actionBusy||saving||deleteDisabled}/><button class="card-icon" aria-label={`Copy WAV path for recording ${number}`} title="Copy local WAV path" disabled={actionBusy||saving} onclick={()=>copy('path')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8h12v13H8V8Zm-4 8H2V2h12v2M11 12h6m-6 4h6"/></svg></button><button class="card-icon delete-icon" aria-label={`Delete recording ${number}`} title="Delete recording from the app" disabled={actionBusy||saving||deleteDisabled} onclick={onDelete}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg></button></div>
+    <div class="card-actions"><RenameRecording name={cardTitle} kind="transcript" id={transcript.id} disabled={actionBusy||saving||deleteDisabled}/><button class="card-icon" aria-label={$uiText('Copy WAV path for recording {number}',{number})} title={$uiText("Copy local WAV path")} disabled={actionBusy||saving} onclick={()=>copy('path')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8h12v13H8V8Zm-4 8H2V2h12v2M11 12h6m-6 4h6"/></svg></button><button class="card-icon delete-icon" aria-label={$uiText('Delete recording {number}',{number})} title={$uiText("Delete recording from the app")} disabled={actionBusy||saving||deleteDisabled} onclick={onDelete}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg></button></div>
   </header>
   <RecordingActions source={{kind:'transcript',id:transcript.id}} label={`recording ${number}`} disabled={saving||actionBusy||deleteDisabled}/>
   {#if expanded}
     <TimedTranscript tokens={timedTokens} text={transcript.text||'No speech recognized.'} position={playbackPosition} playing={playbackRunning} highlight={highlightWords} enabled={expanded} selectedIndex={selected?transcript.words.findIndex(word=>word.id===selected?.id):null} disabled={saving} label={`Transcript text for ${transcript.name}`} language="am" onSelect={(_token,index)=>pickWord(transcript.words[index])}/>
 
-  {:else}<p class="transcript-text collapsed-preview" lang="am">{transcript.text||'No speech recognized.'}</p>{/if}
-  <div class="text-actions"><button class="text-action" disabled={actionBusy||saving||!transcript.text} onclick={()=>copy('text')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8h12v13H8V8Zm-4 8H2V2h12v2"/></svg>Copy text</button><details class="timing-export" bind:this={exportMenu}><summary>Export timings <span aria-hidden="true">⌄</span></summary><div class="export-options"><button disabled={actionBusy||saving} onclick={()=>exportTimings('vtt')}>WebVTT (.vtt)</button><button disabled={actionBusy||saving} onclick={()=>exportTimings('srt')}>SubRip (.srt)</button><button disabled={actionBusy||saving} onclick={()=>exportTimings('json')}>All word data (.json)</button></div></details></div>
-  {#if onTranscribe&&transcript.model_version==='imported'&&!transcript.words.length}<p class="audio-message">Transcript text was copied. Get fresh word timings to follow or correct individual words. <button class="text-action" disabled={actionBusy||saving||deleteDisabled} onclick={onTranscribe}>Get fresh word timings</button></p>{/if}
+  {:else}<p class="transcript-text collapsed-preview" lang="am">{transcript.text||$uiText('No speech recognized.')}</p>{/if}
+  {#if transcript.audio_selection&&(transcript.audio_selection.channels>1)}<p class="audio-message">{transcript.audio_selection.channel===null?$uiText('Mix all channels'):$uiText('Channel {number}',{number:transcript.audio_selection.channel+1})}</p>{/if}
+  <div class="text-actions"><button class="text-action" disabled={actionBusy||saving||!transcript.text} onclick={()=>copy('text')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8h12v13H8V8Zm-4 8H2V2h12v2"/></svg>{$uiText("Copy text")}</button><details class="timing-export" bind:this={exportMenu}><summary>{$uiText("Export timings")} <span aria-hidden="true">⌄</span></summary><div class="export-options"><button disabled={actionBusy||saving} onclick={()=>exportTimings('vtt')}>WebVTT (.vtt)</button><button disabled={actionBusy||saving} onclick={()=>exportTimings('srt')}>SubRip (.srt)</button><button disabled={actionBusy||saving} onclick={()=>exportTimings('json')}>{$uiText("All word data (.json)")}</button></div></details></div>
+  {#if onTranscribe&&transcript.model_version==='imported'&&!transcript.words.length}<p class="audio-message">Transcript text was copied. Get fresh word timings to follow or correct individual words. <button class="text-action" disabled={actionBusy||saving||deleteDisabled} onclick={onTranscribe}>{$uiText("Get fresh word timings")}</button></p>{/if}
   {#if notice}<p class="action-notice transcription-confirmation" role="status">{notice}</p>{/if}{#if actionError}<p class="action-error" role="alert">{actionError}</p>{/if}
   <div id={`transcript-body-${transcript.id}`} hidden={!expanded}>
     {#if expanded}
-      {#if loading}<p class="audio-message" role="status">Opening recording…</p>{:else if audioError}<p class="audio-message" role="status">{audioError} <button class="retry-audio" onclick={()=>loadAttempt++}>Retry audio</button></p>{:else if audioUrl}<WaveformPlayer bind:this={player} src={audioUrl} label={`Recording ${number}`} id={transcript.id} regions={recordingRegions(sourceMedia)} onPlaybackPosition={trackPlayback}/>{/if}
-      {#if sourceMedia?.editedRegions.length}<p class="audio-message">Contains edited or generated speech. Changed regions are marked on the waveform.</p>{/if}
-      <div class="playback-options"><PlaybackHighlightControl bind:enabled={highlightWords} disabled={!audioUrl||!transcript.words.length}/><p>Click a word to hear its original span and correct it.</p></div>
+      {#if loading}<p class="audio-message" role="status">{$uiText("Opening recording…")}</p>{:else if audioError}<p class="audio-message" role="status">{audioError} <button class="retry-audio" onclick={()=>loadAttempt++}>{$uiText("Retry audio")}</button></p>{:else if audioUrl}<WaveformPlayer bind:this={player} src={audioUrl} label={$uiText('Recording {number}',{number})} id={transcript.id} regions={recordingRegions(sourceMedia)} preview={audioPreview} onPlaybackPosition={trackPlayback}/>{/if}
+      {#if sourceMedia?.editedRegions.length}<p class="audio-message">{$uiText("Contains edited or generated speech. Changed regions are marked on the waveform.")}</p>{/if}
+      <div class="playback-options"><PlaybackHighlightControl bind:enabled={highlightWords} disabled={!audioUrl||!transcript.words.length}/><p>{$uiText("Click a word to hear its original span and correct it.")}</p></div>
       {#if error}<p class="transcription-error" role="alert">{error}</p>{/if}
       {#if selected}<form class="transcript-correction" onsubmit={event=>{event.preventDefault();void save();}}>
-        <p>Original: <span lang="am">{selected.word}</span> · {selected.start.toFixed(2)}–{selected.end.toFixed(2)} seconds</p>
-        <label for={`correction-${transcript.id}`}>Correct selected word</label><input id={`correction-${transcript.id}`} lang="am" bind:value={correction} maxlength="200" disabled={saving}/>
-        <div class="correction-actions"><button type="submit" disabled={saving||actionBusy}>Save correction — I checked this word</button><button class="remove-word" type="button" disabled={saving||actionBusy||selected.corrected===''} onclick={()=>save(true)}>Remove word — I checked</button><button class="close-correction" type="button" disabled={saving} onclick={()=>selected=null}>Close</button></div>
+        <p>{$uiText("Original:")} <span lang="am">{selected.word}</span> · {selected.start.toFixed(2)}–{selected.end.toFixed(2)} {$uiText("seconds")}</p>
+        <label for={`correction-${transcript.id}`}>{$uiText("Correct selected word")}</label><input id={`correction-${transcript.id}`} lang="am" bind:value={correction} maxlength="200" disabled={saving}/>
+        <div class="correction-actions"><button type="submit" disabled={saving||actionBusy}>{$uiText("Save correction — I checked this word")}</button><button class="remove-word" type="button" disabled={saving||actionBusy||selected.corrected===''} onclick={()=>save(true)}>{$uiText("Remove word — I checked")}</button><button class="close-correction" type="button" disabled={saving} onclick={()=>selected=null}>{$uiText("Close")}</button></div>
         <p>Edits retain the original audio span; replacement words are not realigned. Draft changes are not saved until confirmed.</p>
       </form>{/if}
     {/if}

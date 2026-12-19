@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {uiText} from './interface-language.js';
   import { onMount, tick } from 'svelte';
   let {target,busy,blocked=false,error='',onCancel,onConfirm,count=1,names=[],singular='transcription',plural='recordings',description='This removes the app’s saved transcript, corrections, recording copies, and related metadata. Your original files and exported copies stay unchanged.'}: {target:{name:string}|null;busy:boolean;blocked?:boolean;error?:string;onCancel:()=>void;onConfirm:()=>void;count?:number;names?:string[];singular?:string;plural?:string;description?:string}=$props();
   const dialogId=$props.id();
@@ -25,12 +26,12 @@
 
 <dialog bind:this={dialog} class="recording-delete-dialog" aria-labelledby={`${dialogId}-title`} aria-describedby={`${dialogId}-details`} aria-busy={busy} oncancel={event=>{event.preventDefault();cancel();}}>
   {#if target}
-    <h2 id={`${dialogId}-title`}>{count>1?`Delete ${count} ${plural}?`:`Delete ${singular}?`}</h2>
-    {#if count>1}<p class="delete-selection-count">{count} {plural} selected</p>{#if names.length}<ul class="delete-names">{#each names.slice(0,5) as name}<li>{name}</li>{/each}</ul>{/if}{#if names.length&&count>Math.min(5,names.length)}<p class="delete-remaining">And {count-Math.min(5,names.length)} more.</p>{/if}{:else}<p class="delete-filename">{target.name}</p>{/if}
-    <p id={`${dialogId}-details`}>{description}</p>
-    {#if blocked&&!busy}<p role="status">Finish or cancel the active voice task before deleting this recording.</p>{/if}
+    <h2 id={`${dialogId}-title`}>{count>1?$uiText('Delete {count} {items}?',{count,items:$uiText(plural)}):$uiText('Delete {item}?',{item:$uiText(singular)})}</h2>
+    {#if count>1}<p class="delete-selection-count">{count} {$uiText(plural)} {$uiText("selected")}</p>{#if names.length}<ul class="delete-names">{#each names.slice(0,5) as name}<li>{name}</li>{/each}</ul>{/if}{#if names.length&&count>Math.min(5,names.length)}<p class="delete-remaining">{$uiText("And")} {count-Math.min(5,names.length)} {$uiText("more.")}</p>{/if}{:else}<p class="delete-filename">{target.name}</p>{/if}
+    <p id={`${dialogId}-details`}>{$uiText(description)}</p>
+    {#if blocked&&!busy}<p role="status">{$uiText("Finish or cancel the active voice task before deleting this recording.")}</p>{/if}
     {#if error}<p class="delete-error" role="alert">{error}</p>{/if}
-    <div class="delete-actions"><button bind:this={keep} class="secondary" disabled={busy} onclick={cancel}>Keep it</button><button class="delete-confirm" disabled={busy||blocked} onclick={onConfirm}>{busy?'Deleting…':'Delete from app'}</button></div>
+    <div class="delete-actions"><button bind:this={keep} class="secondary" disabled={busy} onclick={cancel}>{$uiText("Keep it")}</button><button class="delete-confirm" disabled={busy||blocked} onclick={onConfirm}>{busy?$uiText('Deleting…'):$uiText('Delete from app')}</button></div>
   {/if}
 </dialog>
 

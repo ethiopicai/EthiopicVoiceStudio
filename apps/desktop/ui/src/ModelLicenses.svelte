@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {uiText} from './interface-language.js';
   import decoderLicense from './symphonia-license.txt?raw';
   import noiseLicense from './noise-reduction-license.txt?raw';
   import {onMount} from 'svelte';
@@ -12,19 +13,19 @@
     invoke<typeof generation>('get_voice_generation_status'),invoke<typeof editing>('get_voice_edit_status'),invoke<{manifest:{variants:Model[];aliases:Record<string,string>}}>('get_studio_model_source')
   ]).then(([speech,editor,source])=>{if(!alive)return;if(source.status==='fulfilled'){inventory=source.value.manifest.variants;aliases=source.value.manifest.aliases;}if(speech.status==='fulfilled')generation=speech.value;if(editor.status==='fulfilled')editing=editor.value;});return()=>{alive=false;};});
 </script>
-<section class="card" aria-label="Models and licenses">
-  <h2>Models &amp; licenses</h2>
-  <details><summary>Text to Speech · Local voice models</summary>
-    {#if generation}<dl><div><dt>Selected model</dt><dd>{release(generation.provider)}</dd></div><div><dt>Version</dt><dd>{generation.modelVersion??'See model release'}</dd></div><div><dt>Local runtime</dt><dd>{generation.runtimePresent?'Installed · verified before use':'Not installed'}</dd></div><div><dt>Model cache</dt><dd>{generation.ready?'Ready':'Download or setup needed'}</dd></div><div><dt>Speech engine</dt><dd>{generation.loaded?'Loaded · waiting for jobs':'Not loaded · starts when needed'}</dd></div></dl><p>{generation.reason}</p>{/if}
+<section class="card" aria-label={$uiText("Models and licenses")}>
+  <h2>{$uiText("Models & licenses")}</h2>
+  <details><summary>{$uiText("Text to Speech · Local voice models")}</summary>
+    {#if generation}<dl><div><dt>{$uiText("Selected model")}</dt><dd>{release(generation.provider)}</dd></div><div><dt>{$uiText("Version")}</dt><dd>{generation.modelVersion??$uiText('See model release')}</dd></div><div><dt>{$uiText("Local runtime")}</dt><dd>{generation.runtimePresent?$uiText('Installed · verified before use'):$uiText('Not installed')}</dd></div><div><dt>{$uiText("Model cache")}</dt><dd>{generation.ready?$uiText('Ready'):$uiText('Download or setup needed')}</dd></div><div><dt>{$uiText("Speech engine")}</dt><dd>{generation.loaded?$uiText('Loaded · waiting for jobs'):$uiText('Not loaded · starts when needed')}</dd></div></dl><p>{generation.reason}</p>{/if}
     <p>Speech is generated locally. The small CPU model supports the bundled default voice and reference recordings without a reference transcript. Its Amharic weights are for non-commercial use.</p>
   </details>
-  <details><summary>Voice Editing · Local runtime and models</summary>
-    {#if editing}<dl><div><dt>Hardware tier</dt><dd>{editing.selection.tier}</dd></div><div><dt>Selected voice model</dt><dd>{editing.selection.tts?release(editing.selection.tts):'Unavailable on this tier'}</dd></div><div><dt>Local runtime</dt><dd>{editing.runtimePresent?'Installed · verified before use':'Not installed for voice editing'}</dd></div><div><dt>Model cache</dt><dd>{editing.ready?'Ready':'Setup needed or unavailable on this hardware'}</dd></div><div><dt>Resident voice engine</dt><dd>{editing.loaded?'Loaded · shared by editing and synthesis':'Not loaded'}</dd></div></dl><p>{editing.selection.reason}</p>{/if}
+  <details><summary>{$uiText("Voice Editing · Local runtime and models")}</summary>
+    {#if editing}<dl><div><dt>{$uiText("Hardware tier")}</dt><dd>{editing.selection.tier}</dd></div><div><dt>{$uiText("Selected voice model")}</dt><dd>{editing.selection.tts?release(editing.selection.tts):$uiText('Unavailable on this tier')}</dd></div><div><dt>{$uiText("Local runtime")}</dt><dd>{editing.runtimePresent?$uiText('Installed · verified before use'):$uiText('Not installed for voice editing')}</dd></div><div><dt>{$uiText("Model cache")}</dt><dd>{editing.ready?$uiText('Ready'):$uiText('Setup needed or unavailable on this hardware')}</dd></div><div><dt>{$uiText("Resident voice engine")}</dt><dd>{editing.loaded?$uiText('Loaded · shared by editing and synthesis'):$uiText('Not loaded')}</dd></div></dl><p>{editing.selection.reason}</p>{/if}
     <p>The editor shares one voice model with synthesis. Voice tools are installed and managed by Studio; no separate Python setup is needed.</p>
   </details>
-  <p>Only edit recordings you have the right to change. Synthetic regions remain marked in projects and export logs.</p>
-  <h3>Model weights</h3>
-  <dl aria-label="Model weight licenses">
+  <p>{$uiText("Only edit recordings you have the right to change. Synthetic regions remain marked in projects and export logs.")}</p>
+  <h3>{$uiText("Model weights")}</h3>
+  <dl aria-label={$uiText("Model weight licenses")}>
     <div><dt>Amharic speech-generation model</dt><dd>CC BY 4.0 · EthiopicAI weights trained from scratch · commercial use with attribution</dd></div>
     <div><dt>Amharic ASR and word alignment</dt><dd>CC BY 4.0 · EthiopicAI weights · commercial use with attribution</dd></div>
     <div><dt>Amharic text corrector</dt><dd>CC BY 4.0 · EthiopicAI weights · commercial use with attribution</dd></div>
@@ -33,8 +34,8 @@
   </dl>
   <p>Attribution: EthiopicAI — Amharic speech and text models, with the model release and CC BY 4.0 license. Indicate modifications when sharing adapted weights.</p>
   <p>CC BY 4.0 license: https://creativecommons.org/licenses/by/4.0/</p>
-  <details><summary>Upstream software &amp; attribution</summary>
-    <dl aria-label="Software licenses">
+  <details><summary>{$uiText("Upstream software & attribution")}</summary>
+    <dl aria-label={$uiText("Software licenses")}>
       <div><dt>Speech-generation library · OmniVoice</dt><dd>Apache-2.0 · open-source software</dd></div>
       <div><dt>Upstream ASR · Meta Omnilingual ASR</dt><dd>Apache-2.0 · code and base models</dd></div>
       <div><dt>Voice editor code</dt><dd>Apache-2.0 · alignment routine adapted from MIT-licensed code</dd></div>

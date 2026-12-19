@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {uiText} from './interface-language.js';
  import {version as bundledVersion} from '../../src-tauri/tauri.conf.json';
  import {appUpdates,updateActionError,checkAppUpdate} from './app-updates';
  let {onDetails}:{onDetails:()=>void}=$props();
@@ -9,16 +10,16 @@
  async function check(){manual=true;await checkAppUpdate(true);}
 </script>
 
-<div class="sidebar-updates" aria-label="Version and updates">
+<div class="sidebar-updates" aria-label={$uiText("Version and updates")}>
  <button class="app-version" aria-label={`Version ${version}. Open update settings`} title={`Version ${version} · Update settings`} onclick={onDetails}>v{version}</button>
- <button class="update-check" aria-label="Check for updates" title="Check for updates" disabled={!desktop||$appUpdates?.checking} onclick={check}>
+ <button class="update-check" aria-label={$uiText("Check for updates")} title={$uiText("Check for updates")} disabled={!desktop||$appUpdates?.checking} onclick={check}>
   <svg class:checking={$appUpdates?.checking} viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5.1 8a7.5 7.5 0 0 1 12.4-2L20 9M4 15l2.5 3A7.5 7.5 0 0 0 18.9 16"/></svg>
-  <span>{$appUpdates?.checking?'Checking…':'Check for updates'}</span>
+  <span>{$appUpdates?.checking?$uiText('Checking…'):$uiText('Check for updates')}</span>
  </button>
  {#if !$appUpdates?.checking}
-  {#if failed}<button class="check-result error" onclick={onDetails} aria-label="Update check failed. Open update settings" title="Could not check for updates. Open update settings.">Could not check</button>
-  {:else if $appUpdates?.availableUpdate}<button class="check-result available" onclick={onDetails} aria-label="Update available. Open update settings" title={`Version ${$appUpdates.availableUpdate.version} is available`}>Update available</button>
-  {:else if manual&&$appUpdates?.lastSuccessfulCheckAt}<span class="check-result" role="status">Up to date</span>{/if}
+  {#if failed}<button class="check-result error" onclick={onDetails} aria-label="Update check failed. Open update settings" title={$uiText("Could not check for updates. Open update settings.")}>{$uiText("Could not check")}</button>
+  {:else if $appUpdates?.availableUpdate}<button class="check-result available" onclick={onDetails} aria-label="Update available. Open update settings" title={`Version ${$appUpdates.availableUpdate.version} is available`}>{$uiText("Update available")}</button>
+  {:else if manual&&$appUpdates?.lastSuccessfulCheckAt}<span class="check-result" role="status">{$uiText("Up to date")}</span>{/if}
  {/if}
 </div>
 

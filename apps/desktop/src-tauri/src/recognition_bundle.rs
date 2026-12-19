@@ -8,6 +8,7 @@ const REPAIR: &str = "Recognition resources do not match this release. Repair vo
 
 pub(crate) fn provider_error(code: &str) -> Option<&'static str> {
     match code {
+        "invalid_pcm_wav" => Some(crate::audio_import::INVALID_PCM),
         "gpu_unavailable" => Some("The voice engine could not use your NVIDIA GPU. Check its driver, then retry setup."),
         "gpu_precision_unsupported" => Some("These voice tools are incompatible with your GPU. Check setup for compatible voice tools."),
         _ => None,
@@ -178,6 +179,14 @@ impl Bundle {
 
 pub(crate) fn stage_workers(directory: &Path) -> Result<(), String> {
     for (name, source) in [
+        (
+            "recognition_audio.py",
+            include_str!("../../../../workers/asr/recognition_audio.py"),
+        ),
+        (
+            "pcm_wav.py",
+            include_str!("../../../../workers/common/pcm_wav.py"),
+        ),
         (
             "provider.py",
             include_str!("../../../../workers/asr/provider.py"),

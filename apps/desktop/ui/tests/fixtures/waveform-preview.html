@@ -1,0 +1,12 @@
+<!doctype html><html><head><meta charset="UTF-8"><title>Saved waveform preview</title></head><body><div id="player"></div><button id="word">Play selected word</button><script type="module">
+import {mount} from 'svelte';
+import WaveformPlayer from '../../src/WaveformPlayer.svelte';
+import '../../src/style.css';
+const bytes=new Uint8Array(64044),v=new DataView(bytes.buffer);
+for(const [at,text] of [[0,'RIFF'],[8,'WAVE'],[12,'fmt '],[36,'data']])for(let i=0;i<text.length;i++)v.setUint8(at+i,text.charCodeAt(i));
+v.setUint32(4,bytes.length-8,true);v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);v.setUint32(40,64000,true);
+window.previewFixture={decodes:0,positions:[]};
+AudioContext.prototype.decodeAudioData=async()=>{window.previewFixture.decodes++;throw Error('Unexpected full audio decode');};
+const player=mount(WaveformPlayer,{target:document.getElementById('player'),props:{src:URL.createObjectURL(new Blob([bytes],{type:'audio/wav'})),id:'saved',label:'Saved recording',preview:{channels:1,sampleRate:16000,duration:2,peaks:Array.from({length:240},()=>({min:-.1,max:.1}))},onPlaybackPosition:(seconds,playing)=>window.previewFixture.positions.push({seconds,playing})}});
+document.getElementById('word').onclick=()=>player.playSpan(.2,.5);
+</script></body></html>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {uiText} from './interface-language.js';
   import { onMount } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   import fallbackHtml from './home-fallback.html?raw';
@@ -31,12 +32,12 @@
 <div class="home-page task-panel">
   {#if setupNotice?.visible}<VoiceSetupNotice notice={setupNotice} onOpen={onSetup}/>{/if}
   <UpdateNotice home onSettings={onUpdates}/>
-  <section class="home-welcome"><div><span class="home-eyebrow">ሰላም · WELCOME</span><h1>Ethiopic Voice Studio</h1><p>Transcribe recordings and dictate text on your computer.</p><button onclick={()=>onNavigate('transcription')}>Start a transcript <span aria-hidden="true">↗</span></button></div><div class="home-illustration" aria-hidden="true"><div class="voice-orbit"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><span class="orbit-label">Built for Amharic</span></div></section>
-  <div class="home-quick"><span>Pick up a tool</span><button class="secondary" onclick={()=>onNavigate('transcription')}>Transcription</button><button class="secondary" onclick={()=>onNavigate('tts')}>Text to Speech</button><button class="secondary" onclick={()=>onNavigate('projects')}>Projects</button></div>
-  <div class="home-content-heading"><h2>Around your studio</h2><div class="home-update-actions"><span class="home-preview">{page.source==='cache'?'Cached':page.source==='remote'?'Updated':'Preview'}</span><button class="secondary home-refresh" onclick={refresh} disabled={!desktop || !page.configured || refreshing} aria-label="Refresh studio tips and updates">{refreshing?'Updating…':'Refresh'}</button></div></div>
+  <section class="home-welcome"><div><span class="home-eyebrow">{$uiText("ሰላም · WELCOME")}</span><h1>Ethiopic Voice Studio</h1><p>{$uiText("Transcribe recordings and dictate text on your computer.")}</p><button onclick={()=>onNavigate('transcription')}>{$uiText("Start a transcript")} <span aria-hidden="true">↗</span></button></div><div class="home-illustration" aria-hidden="true"><div class="voice-orbit"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><span class="orbit-label">{$uiText("Built for Amharic")}</span></div></section>
+  <div class="home-quick"><span>{$uiText("Pick up a tool")}</span><button class="secondary" onclick={()=>onNavigate('transcription')}>{$uiText("Transcription")}</button><button class="secondary" onclick={()=>onNavigate('tts')}>{$uiText("Text to Speech")}</button><button class="secondary" onclick={()=>onNavigate('projects')}>{$uiText("Projects")}</button></div>
+  <div class="home-content-heading"><h2>{$uiText("Around your studio")}</h2><div class="home-update-actions"><span class="home-preview">{page.source==='cache'?$uiText('Cached'):page.source==='remote'?$uiText('Updated'):$uiText('Preview')}</span><button class="secondary home-refresh" onclick={refresh} disabled={!desktop || !page.configured || refreshing} aria-label={$uiText("Refresh studio tips and updates")}>{refreshing?$uiText('Updating…'):$uiText('Refresh')}</button></div></div>
   {#if message}<p class="home-status" role="status">{message}</p>{/if}
-  <iframe class="home-content-frame" title="Studio tips and updates" sandbox={HOME_FRAME_SANDBOX} allow={HOME_FRAME_ALLOW} referrerpolicy="no-referrer" srcdoc={themedHomeDocument(page.html,$effectiveTheme,themePalette)}></iframe>
-  <p class="home-footnote">Tips and updates will appear here. Your audio and transcripts stay on this computer.</p>
+  <iframe class="home-content-frame" title={$uiText("Studio tips and updates")} sandbox={HOME_FRAME_SANDBOX} allow={HOME_FRAME_ALLOW} referrerpolicy="no-referrer" srcdoc={themedHomeDocument(page.html,$effectiveTheme,themePalette)}></iframe>
+  <p class="home-footnote">{$uiText("Tips and updates will appear here. Your audio and transcripts stay on this computer.")}</p>
 </div>
 
 <style>

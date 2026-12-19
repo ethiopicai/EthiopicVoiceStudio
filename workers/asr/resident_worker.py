@@ -59,7 +59,7 @@ def error_code(exc):
     if isinstance(exc, MemoryError) or 'out of memory' in str(exc).lower():
         return 'out_of_memory'
     return str(exc) if str(exc) in {'parent_closed', 'backlog_exceeded', 'recording_limit',
-                                  'gpu_unavailable', 'gpu_precision_unsupported'} else 'worker_failed'
+                                  'gpu_unavailable', 'gpu_precision_unsupported', 'invalid_pcm_wav'} else 'worker_failed'
 
 
 class Requests:
@@ -88,7 +88,7 @@ class Requests:
             kind = message.get('type')
             if kind in {'transcribe', 'dictation'}:
                 required = {'type', 'audio', 'output'} if kind == 'transcribe' else {'type', 'output'}
-                optional = {'noise_reduction'} | ({'sample_rate'} if kind == 'dictation' else set())
+                optional = {'noise_reduction'} | ({'sample_rate'} if kind == 'dictation' else {'channel'})
                 if self.request is not None or not required <= set(message) or set(message) - required - optional:
                     raise ValueError('invalid_sequence')
                 rate = message.get('sample_rate', RATE)
@@ -98,6 +98,9 @@ class Requests:
                     value = message[name]
                     if not isinstance(value, str) or not value or len(value) > 4096 or '\0' in value:
                         raise ValueError('invalid_path')
+                channel = message.get('channel')
+                if channel is not None and (isinstance(channel, bool) or not isinstance(channel, int) or not 0 <= channel < 8):
+                    raise ValueError('invalid_audio_channel')
                 self.request = dict(message)
                 self.audio = AudioQueue(rate) if kind == 'dictation' else None
                 self.claimed = False
@@ -192,7 +195,8 @@ class Resident:
         if request['type'] == 'transcribe':
             self.emit(stage='Preparing recording')
             with contextlib.redirect_stdout(sys.stderr):
-                audio = self.audio_loader(Path(request['audio']), noise) if noise is not None else self.audio_loader(Path(request['audio']))
+                options = {'channel': request['channel']} if request.get('channel') is not None else {}
+                audio = self.audio_loader(Path(request['audio']), noise, **options) if noise is not None else self.audio_loader(Path(request['audio']), **options)
             model = self.provider('transcription')
             self.emit(stage='Recognizing and timing words')
             with contextlib.redirect_stdout(sys.stderr):
@@ -221,6 +225,9 @@ class Resident:
                 raise ValueError('recording_too_short')
             result = {'text': ' '.join(word['word'] for word in words), 'words': words,
                       'duration': count / RATE, 'model_version': model.version}
+        if request['type']=='transcribe' and 'channel' in request:
+            from recognition_audio import selection_metadata
+            result['audio_selection']=selection_metadata(request['audio'], request.get('channel'))
         annotate_model(result, {'model_name': getattr(model, '_studio_model_name', None)})
         if noise is not None:
             result['processing'] = {'noise_reduction': noise.metadata()}

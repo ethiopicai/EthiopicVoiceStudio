@@ -3,7 +3,13 @@ from dataclasses import dataclass
 from pathlib import Path
 import io
 import wave
+import sys
 import numpy as np
+
+common = Path(__file__).resolve().parents[1] / 'common'
+if common.is_dir():
+    sys.path.insert(0, str(common))
+from pcm_wav import read_pcm_wav
 
 
 @dataclass(frozen=True)
@@ -15,17 +21,8 @@ class PCM:
 
     @classmethod
     def read(cls, path):
-        if Path(path).stat().st_size > 100 * 1024 * 1024:
-            raise ValueError('Recording exceeds 100 MB')
-        with wave.open(str(path), 'rb') as f:
-            if (f.getcomptype() != 'NONE' or f.getsampwidth() not in (1, 2, 3, 4)
-                    or not 1 <= f.getnchannels() <= 8 or not 8000 <= f.getframerate() <= 192000):
-                raise ValueError('Use an uncompressed integer PCM WAV recording')
-            frames = f.getnframes()
-            result = cls(f.getframerate(), f.getnchannels(), f.getsampwidth(), f.readframes(frames))
-            if len(result.data) != frames * result.stride:
-                raise ValueError('Recording is truncated')
-            return result
+        pcm = read_pcm_wav(path)
+        return cls(pcm.rate, pcm.channels, pcm.width, pcm.data)
 
     @property
     def stride(self):
@@ -94,6 +91,8 @@ def observe_splices(editor):
         result, metadata = original(before, *args, **kwargs)
         n = min(len(before), len(result))
         different = np.flatnonzero(before[:n].view(np.uint32) != result[:n].view(np.uint32))
+        if len(before) == len(result) and not len(different):
+            return result, metadata
         start = int(different[0]) if len(different) else n
         remaining = min(len(before)-start, len(result)-start)
         suffix = 0

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {uiText} from './interface-language.js';
   import { onMount } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   type Status={state:string;message:string;modelVersion?:string|null;release?:string|null};
@@ -63,28 +64,28 @@
   }
   onMount(()=>{void refresh();const changed=()=>void refresh();window.addEventListener('studio-tools-changed',changed);const timer=setInterval(()=>void refresh(),24*60*60*1000);return()=>{alive=false;clearInterval(timer);window.removeEventListener('studio-tools-changed',changed);};});
 </script>
-<section class="card local-models" aria-label="Local models">
-  <div class="section-heading"><div><h2>Local models</h2><p>Voice tools cached on this computer.</p></div><button class="secondary" onclick={checkAgain} disabled={busy} aria-busy={busy}>{busy?'Checking…':'Check again'}</button></div>
+<section class="card local-models" aria-label={$uiText("Local models")}>
+  <div class="section-heading"><div><h2>{$uiText("Local models")}</h2><p>{$uiText("Voice tools cached on this computer.")}</p></div><button class="secondary" onclick={checkAgain} disabled={busy} aria-busy={busy}>{busy?$uiText('Checking…'):$uiText('Check again')}</button></div>
   <div class="keep-ready">
-    <label><input type="checkbox" bind:checked={keepReady} disabled={!asrRuntime||changing} onchange={event=>void changeKeepReady(event.currentTarget.checked)} /> Keep voice tools ready</label>
-    <p>Transcription and Dictation share one model. After the first recording it stays loaded for the next job. Unload it to free memory; your next recording loads it again. Turn this option off to release it after every recording.</p>
-    <button class="secondary unload-model" disabled={changing||asrActive||asrRuntime?.state!=='waiting'} onclick={unload}>Unload from memory</button>
-    {#if asrRuntime?.keepReady}<span>{asrRuntime.state==='waiting'?'Loaded · Waiting for recordings':asrRuntime.state==='running'?'Processing recording':'Will stay ready after your next recording'}</span>{/if}
+    <label><input type="checkbox" bind:checked={keepReady} disabled={!asrRuntime||changing} onchange={event=>void changeKeepReady(event.currentTarget.checked)} /> {$uiText("Keep voice tools ready")}</label>
+    <p>{$uiText("Transcription and Dictation share one model. After the first recording it stays loaded for the next job. Unload it to free memory; your next recording loads it again. Turn this option off to release it after every recording.")}</p>
+    <button class="secondary unload-model" disabled={changing||asrActive||asrRuntime?.state!=='waiting'} onclick={unload}>{$uiText("Unload from memory")}</button>
+    {#if asrRuntime?.keepReady}<span>{asrRuntime.state==='waiting'?$uiText('Loaded · Waiting for recordings'):asrRuntime.state==='running'?$uiText('Processing recording'):$uiText('Will stay ready after your next recording')}</span>{/if}
     {#if preferenceError}<p role="alert">{preferenceError}</p>{/if}
   </div>
   <div class="model-list">{#each models as model}
     {@const status=statuses[model.id]}
-    <details class="model-details"><summary><span>{model.title}</span><span class="cache-status" class:ready={status.state==='ready'}>{status.state==='ready'?'Cached · Ready':status.state==='checking'?'Checking…':status.state==='unsupported'?'Unsupported':'Needs attention'}</span></summary>
-      <dl><div><dt>Selected model</dt><dd>{status.release??model.name}</dd></div><div><dt>Version</dt><dd>{status.modelVersion??'Unavailable'}</dd></div><div><dt>Local cache</dt><dd>{status.state==='ready'?'Ready for use':status.state==='unsupported'&&status.modelVersion?'Installed · incompatible with this computer':status.state==='checking'?'Checking…':'Setup or repair needed'}</dd></div><div><dt>Runtime</dt><dd>{runtime[model.id]}</dd></div><div><dt>Processing</dt><dd>On this computer</dd></div></dl>
+    <details class="model-details"><summary><span>{$uiText(model.title)}</span><span class="cache-status" class:ready={status.state==='ready'}>{status.state==='ready'?$uiText('Cached · Ready'):status.state==='checking'?$uiText('Checking…'):status.state==='unsupported'?$uiText('Unsupported'):$uiText('Needs attention')}</span></summary>
+      <dl><div><dt>{$uiText("Selected model")}</dt><dd>{status.release??model.name}</dd></div><div><dt>{$uiText("Version")}</dt><dd>{status.modelVersion??$uiText('Unavailable')}</dd></div><div><dt>{$uiText("Local cache")}</dt><dd>{status.state==='ready'?$uiText('Ready for use'):status.state==='unsupported'&&status.modelVersion?$uiText('Installed · incompatible with this computer'):status.state==='checking'?$uiText('Checking…'):$uiText('Setup or repair needed')}</dd></div><div><dt>{$uiText("Runtime")}</dt><dd>{runtime[model.id]}</dd></div><div><dt>{$uiText("Processing")}</dt><dd>{$uiText("On this computer")}</dd></div></dl>
       <p class="model-message">{status.message}</p>
     </details>
   {/each}</div>
-  {#if inventory.length}<details class="model-details inventory"><summary>Browse model details</summary>
-    <label for="studio-model-details">Model release</label><select id="studio-model-details" value={browsed} onchange={event=>browse(event.currentTarget.value)}>
+  {#if inventory.length}<details class="model-details inventory"><summary>{$uiText("Browse model details")}</summary>
+    <label for="studio-model-details">{$uiText("Model release")}</label><select id="studio-model-details" value={browsed} onchange={event=>browse(event.currentTarget.value)}>
       {#each families as family}<optgroup label={family}>{#each inventory.filter(model=>model.family===family) as model}<option value={model.id}>{model.release} · {model.precision}</option>{/each}</optgroup>{/each}
     </select>
-    {#if viewed}<dl><div><dt>Release</dt><dd>{viewed.release}</dd></div><div><dt>Version</dt><dd>{viewed.model_version??'Third-party codec'}</dd></div><div><dt>Variant</dt><dd>{viewed.id}</dd></div><div><dt>Runtime</dt><dd>{viewed.runtime}</dd></div><div><dt>License</dt><dd>{viewed.license}</dd></div></dl>{/if}
-    <p class="model-message">Browse the available releases here. Setup chooses compatible variants for this computer.</p>
+    {#if viewed}<dl><div><dt>{$uiText("Release")}</dt><dd>{viewed.release}</dd></div><div><dt>{$uiText("Version")}</dt><dd>{viewed.model_version??'Third-party codec'}</dd></div><div><dt>{$uiText("Variant")}</dt><dd>{viewed.id}</dd></div><div><dt>{$uiText("Runtime")}</dt><dd>{viewed.runtime}</dd></div><div><dt>{$uiText("License")}</dt><dd>{viewed.license}</dd></div></dl>{/if}
+    <p class="model-message">{$uiText("Browse the available releases here. Setup chooses compatible variants for this computer.")}</p>
   </details>{/if}
 </section>
 <style>

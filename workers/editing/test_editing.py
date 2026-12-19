@@ -4,9 +4,52 @@ import unittest
 import numpy as np
 from audio import PCM,observe_splices,splice_result,preserved
 from engine import Projects,Refused,window_for,shift_regions,change_audio,validate_words,atomic_json
+from test_pcm_wav import wav_bytes
 
 
 class AudioPreservation(unittest.TestCase):
+    def test_sub_pcm_precision_output_does_not_create_a_synthetic_edit(self):
+        class Editor:
+            _studio_norm = staticmethod(lambda text: text)
+            def _edit_one(self, before):
+                result = before.copy()
+                result[100] = 1e-8
+                return result, {}
+            def edit(self, audio, old, new, **options):
+                result, _ = self._edit_one(audio)
+                return {'audio': result, 'words': [{'word': new, 'start': .5, 'end': .8}]}
+        pcm = PCM(24000, 1, 2, b'\0' * (24000 * 2 * 2))
+        words = [{'word': 'old', 'start': .5, 'end': .8}]
+        with self.assertRaises(Refused) as error:
+            change_audio(Editor(), pcm, 'old', 'new', words, 0, 16)
+        self.assertEqual(error.exception.kind, 'no_change')
+
+    def test_identical_edit_output_produces_no_synthetic_splice(self):
+        class Editor:
+            def _edit_one(self, before):
+                return before.copy(), {'unchanged': True}
+        ed = Editor()
+        original, events = observe_splices(ed)
+        try:
+            source = np.array([100, 100], dtype=np.float32)
+            output, metadata = ed._edit_one(source)
+            np.testing.assert_array_equal(output, source)
+            self.assertEqual(metadata, {'unchanged': True})
+            self.assertEqual(events, [])
+        finally:
+            ed._edit_one = original
+
+    def test_extensible_input_preserves_original_pcm_and_container_width(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'reference.wav'
+            for width in (1, 2, 3, 4):
+                blob, data = wav_bytes(width, channels=6, valid_bits=24 if width==4 else None)
+                path.write_bytes(blob)
+                pcm = PCM.read(path)
+                self.assertEqual((pcm.width, pcm.channels, pcm.frames), (width, 6, 1600))
+                self.assertEqual(pcm.data, data)
+                self.assertEqual(pcm.slice(10, 100).data, data[10*pcm.stride:100*pcm.stride])
+                self.assertEqual(path.read_bytes(), blob)
     def test_every_pcm_depth_and_channel_count_preserves_untouched_bytes(self):
         for width in (1,2,3,4):
             for channels in (1,2,6):

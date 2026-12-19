@@ -19,6 +19,7 @@ mod microphone_permission;
 mod model_health;
 mod naming_migration;
 mod noise_reduction;
+mod recognition_audio;
 mod recognition_bundle;
 mod recording_titles;
 mod recording_transfer;
@@ -195,6 +196,7 @@ fn main() {
             noise_reduction::start_noise_reduction_setup,
             noise_reduction::pause_noise_reduction_setup,
             asr::import_transcription_audio,
+            asr::import_transcription_path,
             asr::start_transcription,
             asr::get_transcription_job,
             asr::get_active_transcription_job,

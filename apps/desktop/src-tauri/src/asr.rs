@@ -1,10 +1,12 @@
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+#[cfg(test)]
+use std::io::Cursor;
 use std::{
     collections::HashMap,
     fs,
-    io::{BufRead, BufReader, Cursor, Read},
+    io::{BufRead, BufReader, Read},
     path::{Path, PathBuf},
     process::Stdio,
     sync::{
@@ -23,7 +25,7 @@ impl Drop for JobFiles {
     }
 }
 
-const MAX_AUDIO: usize = 100 * 1024 * 1024;
+const MAX_AUDIO: usize = crate::audio_import::MAX_TRANSCRIPTION_PCM;
 static SEQUENCE: AtomicU64 = AtomicU64::new(0);
 fn id() -> String {
     format!(
@@ -324,18 +326,11 @@ pub fn get_asr_status(state: State<'_, AsrState>) -> AsrStatus {
     }
 }
 pub fn validate_audio(bytes: &[u8]) -> Result<(), String> {
-    if bytes.len() > MAX_AUDIO || bytes.len() < 44 {
+    if bytes.len() > crate::audio_import::MAX_BYTES || bytes.len() < 44 {
         return Err("Choose a nonempty PCM WAV recording up to 100 MB.".into());
     }
-    let reader = hound::WavReader::new(Cursor::new(bytes))
-        .map_err(|_| "Choose an uncompressed PCM WAV recording.")?;
-    let s = reader.spec();
-    if s.sample_format != hound::SampleFormat::Int
-        || ![8, 16, 24, 32].contains(&s.bits_per_sample)
-        || !(1..=8).contains(&s.channels)
-        || !(8000..=192000).contains(&s.sample_rate)
-        || reader.duration() < s.sample_rate / 40
-    {
+    let s = crate::audio_import::pcm_info(bytes)?;
+    if s.frames < s.sample_rate / 40 {
         return Err(
             "Use a PCM WAV recording with speech, 8–192 kHz and no more than 8 channels.".into(),
         );
@@ -346,6 +341,10 @@ pub fn validate_audio(bytes: &[u8]) -> Result<(), String> {
 pub struct Imported {
     pub id: String,
     pub name: String,
+    pub channels: u16,
+    pub duration: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preview: Option<crate::recognition_audio::Preview>,
 }
 #[tauri::command]
 pub async fn import_transcription_audio(
@@ -359,22 +358,26 @@ pub async fn import_transcription_audio(
         .await
         .map_err(|_| "Import interrupted")?
 }
+#[tauri::command]
+pub async fn import_transcription_path(
+    state: State<'_, AsrState>,
+    path: String,
+) -> Result<Imported, String> {
+    let root = state.root.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let (name, bytes) = crate::recording_transfer::transcription_source(&path)?;
+        import_audio(&root, name, bytes, None)
+    })
+    .await
+    .map_err(|_| "Import interrupted")?
+}
 pub(crate) fn import_audio(
     root: &Path,
     name: String,
     bytes: Vec<u8>,
     source_media: Option<crate::recording_transfer::Context>,
 ) -> Result<Imported, String> {
-    let (name, bytes) = crate::audio_import::prepare(name, bytes)?;
-    validate_audio(&bytes)?;
-    if name.is_empty()
-        || name.len() > 240
-        || name.contains(['/', '\\'])
-        || name.chars().any(char::is_control)
-        || !name.to_lowercase().ends_with(".wav")
-    {
-        return Err("Choose a WAV recording with a valid filename.".into());
-    }
+    crate::audio_import::extension(&name)?;
     let id = id();
     let parent = root.join("recordings");
     fs::create_dir_all(&parent).map_err(|_| "Recording storage unavailable")?;
@@ -391,19 +394,40 @@ pub(crate) fn import_audio(
     let dir = parent.join(format!(".pending-{id}"));
     fs::create_dir(&dir).map_err(|_| "Recording storage unavailable")?;
     let result = (|| {
-        crate::recording_transfer::write_context(&dir, source_media.as_ref(), &bytes)?;
-        fs::write(dir.join(&name), bytes)
-            .map_err(|_| "Could not save recording. Check available storage.")?;
+        let (name, spec) = crate::audio_import::prepare_transcription(&dir, name, bytes)?;
+        let audio = dir.join(&name);
+        let preview = crate::recognition_audio::summarize(&audio)?;
+        if source_media.is_some() {
+            if fs::metadata(&audio)
+                .map_err(|_| "Recording unavailable")?
+                .len()
+                > crate::audio_import::MAX_BYTES as u64
+            {
+                return Err("Transferred recording details exceed the supported size.".into());
+            }
+            crate::recording_transfer::write_context(
+                &dir,
+                source_media.as_ref(),
+                &fs::read(&audio).map_err(|_| "Recording unavailable")?,
+            )?;
+        }
+
         fs::write(dir.join("name.json"), serde_json::to_vec(&name).unwrap())
             .map_err(|_| "Could not save recording metadata")?;
         fs::rename(&dir, parent.join(&id)).map_err(|_| "Could not finish saving recording")?;
-        Ok::<_, String>(())
+        Ok::<_, String>((name, spec, preview))
     })();
     if result.is_err() {
         let _ = fs::remove_dir_all(&dir);
     }
-    result?;
-    Ok(Imported { id, name })
+    let (name, spec, preview) = result?;
+    Ok(Imported {
+        id,
+        name,
+        channels: spec.channels,
+        duration: spec.frames as f64 / spec.sample_rate as f64,
+        preview: Some(preview),
+    })
 }
 fn store(state: &AsrState) -> Result<TranscriptStore, String> {
     TranscriptStore::new(state.root.join("transcripts"))
@@ -505,10 +529,10 @@ fn delete_history_locked(state: &AsrState, id: &str, revision: u64) -> Result<Ve
     if transcript.revision != revision {
         return Err("Transcript changed. Refresh history before deleting.".into());
     }
-    let source = match fs::read(dir.join("audio.wav")) {
-        Ok(bytes) => Some(bytes),
-        // A previous deletion can remove audio before metadata removal fails.
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+    let source_path = dir.join("audio.wav");
+    let source = match fs::metadata(&source_path) {
+        Ok(metadata) => Some((audio_digest(&source_path)?, metadata.len())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(_) => return Err("Transcript audio unavailable; deletion did not finish".into()),
     };
     let mut removed = vec![];
@@ -544,8 +568,8 @@ fn delete_history_locked(state: &AsrState, id: &str, revision: u64) -> Result<Ve
             }
             let audio = path.join(name);
             if source.as_ref().is_some_and(|source| {
-                fs::metadata(&audio).is_ok_and(|m| m.len() == source.len() as u64)
-                    && fs::read(audio).is_ok_and(|bytes| bytes == *source)
+                fs::metadata(&audio).is_ok_and(|m| m.len() == source.1)
+                    && audio_digest(&audio).is_ok_and(|hash| hash == source.0)
             }) {
                 remove_managed_dir(&state.root, "recordings", &candidate)?;
                 removed.push(candidate);
@@ -758,23 +782,28 @@ pub struct Audio {
     bytes: Vec<u8>,
     #[serde(rename = "sourceMedia", skip_serializing_if = "Option::is_none")]
     source_media: Option<crate::recording_transfer::Context>,
+    #[serde(rename = "mediaType")]
+    media_type: String,
+    preview: Option<crate::recognition_audio::Preview>,
 }
 #[tauri::command]
 pub async fn get_transcript_audio(state: State<'_, AsrState>, id: String) -> Result<Audio, String> {
     let store = store(&state)?;
     let t = store.get(&id).map_err(|_| "Transcript unavailable")?;
-    let path = store.audio_path(&id).map_err(|_| "Recording unavailable")?;
-    let bytes = fs::read(&path).map_err(|_| "Recording unavailable")?;
-    if bytes.len() > MAX_AUDIO {
-        return Err("Recording exceeds the playback limit".into());
-    }
+    let path = managed_history_file(
+        &state.root,
+        "transcripts",
+        &id,
+        "audio.wav",
+        MAX_AUDIO as u64,
+    )?;
+    let (bytes, media_type, preview) = crate::recognition_audio::playback(&path)?;
     Ok(Audio {
         name: t.name,
-        source_media: crate::recording_transfer::read_context(
-            path.parent().ok_or("Recording folder unavailable")?,
-            &bytes,
-        )?,
         bytes,
+        source_media: crate::recognition_audio::source_context(&path)?,
+        media_type,
+        preview,
     })
 }
 #[tauri::command]
@@ -931,7 +960,16 @@ fn pending_recordings(state: &AsrState) -> Result<Vec<Imported>, String> {
                 continue;
             }
         }
-        items.push(Imported { id, name });
+        let spec = crate::recognition_audio::info(&path).ok();
+        items.push(Imported {
+            id,
+            name,
+            channels: spec.map(|s| s.channels).unwrap_or(1),
+            duration: spec
+                .map(|s| s.frames as f64 / s.sample_rate as f64)
+                .unwrap_or(0.),
+            preview: None,
+        });
     }
     items.sort_by(|a, b| b.id.cmp(&a.id));
     Ok(items)
@@ -943,21 +981,27 @@ pub async fn get_transcription_recording_audio(
     audio_id: String,
 ) -> Result<Audio, String> {
     safe_id(&audio_id)?;
-    let dir = state.root.join("recordings").join(audio_id);
-    let name: String = serde_json::from_slice(
-        &fs::read(dir.join("name.json")).map_err(|_| "Recording unavailable")?,
-    )
-    .map_err(|_| "Recording unavailable")?;
+    let metadata = managed_history_file(&state.root, "recordings", &audio_id, "name.json", 4096)?;
+    let name: String =
+        serde_json::from_slice(&fs::read(metadata).map_err(|_| "Recording unavailable")?)
+            .map_err(|_| "Recording unavailable")?;
     if name.contains(['/', '\\']) {
         return Err("Invalid recording".into());
     }
-    let bytes = fs::read(dir.join(&name)).map_err(|_| "Recording unavailable")?;
-    validate_audio(&bytes)?;
-    let source_media = crate::recording_transfer::read_context(&dir, &bytes)?;
+    let path = managed_history_file(
+        &state.root,
+        "recordings",
+        &audio_id,
+        &name,
+        MAX_AUDIO as u64,
+    )?;
+    let (bytes, media_type, preview) = crate::recognition_audio::playback(&path)?;
     Ok(Audio {
         name,
         bytes,
-        source_media,
+        source_media: crate::recognition_audio::source_context(&path)?,
+        media_type,
+        preview,
     })
 }
 #[tauri::command]
@@ -1001,6 +1045,7 @@ fn supervise(
     job_id: &str,
     cancel: &AtomicBool,
     tasks: &Mutex<HashMap<String, Task>>,
+    selection: transcripts::AudioSelection,
 ) -> Result<String, String> {
     let (config, python, site) = installation(root)?;
     update(tasks, job_id, |j| {
@@ -1022,7 +1067,7 @@ fn supervise(
             root,
             (&python, &site, &resources(root).join("bundle")),
             cancel,
-            serde_json::json!({"type":"transcribe","audio":audio,"output":output,"noise_reduction":noise}),
+            serde_json::json!({"type":"transcribe","audio":audio,"output":output,"noise_reduction":noise,"channel":selection.channel}),
             |_| Ok(()),
             |event| {
                 if let Some(stage) = event["stage"].as_str() {
@@ -1036,6 +1081,9 @@ fn supervise(
         command.arg("-I").arg("-B").arg("-u").arg("-X").arg("utf8").arg("-c").arg("import runpy,sys,pathlib; sys.path.insert(0,sys.argv.pop(1)); worker=sys.argv.pop(1);sys.path.insert(0,str(pathlib.Path(worker).parent)); runpy.run_path(worker,run_name='__main__')")
         .arg(site).arg(&worker).arg("--bundle").arg(resources(root).join("bundle")).arg("--audio").arg(audio).arg("--output").arg(&output)
         .env("ORT_DISABLE_TELEMETRY", "1").env("HF_HUB_OFFLINE","1").env("TRANSFORMERS_OFFLINE","1").env("HF_HUB_DISABLE_TELEMETRY","1").env("OMP_NUM_THREADS","8").env("ETHIOPIC_MANAGED_WORKER","1");
+        if let Some(channel) = selection.channel {
+            command.arg("--channel").arg(channel.to_string());
+        }
         if let Some(config) = &noise {
             let path = work.join("noise-config.json");
             fs::write(
@@ -1133,8 +1181,16 @@ fn supervise(
     if bytes.len() > 16 * 1024 * 1024 {
         return Err("Transcript output was too large".into());
     }
-    let model: transcripts::ModelTranscript = serde_json::from_slice(&bytes)
+    let mut model: transcripts::ModelTranscript = serde_json::from_slice(&bytes)
         .map_err(|_| "Recognition produced an invalid transcript. Please retry.")?;
+    if model
+        .audio_selection
+        .as_ref()
+        .is_some_and(|s| s != &selection)
+    {
+        return Err("Recognition used a different audio channel. Retry transcription.".into());
+    }
+    model.audio_selection = Some(selection);
     crate::noise_reduction::verify_result(&model, noise.as_ref())?;
     validate_model_identity(root, false, &model)?;
     if model.model_version != config.model_version {
@@ -1148,10 +1204,7 @@ fn supervise(
         .and_then(|dir| dir.file_name())
         .and_then(|name| name.to_str())
         .filter(|id| safe_id(id).is_ok());
-    let source_context = crate::recording_transfer::read_context(
-        audio.parent().ok_or("Recording folder unavailable")?,
-        &fs::read(audio).map_err(|_| "Recording unavailable")?,
-    )?;
+    let source_context = crate::recognition_audio::source_context(audio)?;
     let transcript = if let Some(context) = source_context {
         store.create_transferred(
             audio,
@@ -1175,19 +1228,26 @@ pub fn start_transcription(
     state: State<'_, AsrState>,
     editing: State<'_, crate::voice_editing::EditingState>,
     audio_id: String,
+    channel_choice: Option<String>,
 ) -> Result<Job, String> {
     safe_id(&audio_id)?;
     installation(&state.root)?;
-    let dir = state.root.join("recordings").join(audio_id);
-    let name: String = serde_json::from_slice(
-        &fs::read(dir.join("name.json")).map_err(|_| "Import a recording first")?,
-    )
-    .map_err(|_| "Recording metadata unavailable")?;
+    let metadata = managed_history_file(&state.root, "recordings", &audio_id, "name.json", 4096)?;
+    let name: String =
+        serde_json::from_slice(&fs::read(metadata).map_err(|_| "Import a recording first")?)
+            .map_err(|_| "Recording metadata unavailable")?;
     if name.contains(['/', '\\']) {
         return Err("Invalid recording".into());
     }
-    let audio = dir.join(name);
-    validate_audio(&fs::read(&audio).map_err(|_| "Recording unavailable")?)?;
+    let audio = managed_history_file(
+        &state.root,
+        "recordings",
+        &audio_id,
+        &name,
+        MAX_AUDIO as u64,
+    )?;
+    let spec = crate::recognition_audio::info(&audio)?;
+    let selection = crate::recognition_audio::selection(spec, channel_choice.as_deref())?;
     fs::create_dir_all(&state.root).map_err(|_| "Recognition storage unavailable")?;
     let process_lock = fs::OpenOptions::new()
         .create(true)
@@ -1229,7 +1289,7 @@ pub fn start_transcription(
     let job_id = job.id.clone();
     std::thread::spawn(move || {
         let _process_lock = process_lock;
-        let result = supervise(&root, &audio, &job_id, &cancel, &tasks);
+        let result = supervise(&root, &audio, &job_id, &cancel, &tasks, selection);
         update(&tasks, &job_id, |job| match result {
             Ok(id) => {
                 job.state = "completed".into();
@@ -1313,6 +1373,7 @@ mod tests {
             fs::write(&original, b"original bytes").unwrap();
             let state = AsrState::new(root.join("app"));
             let model = transcripts::ModelTranscript {
+                audio_selection: None,
                 processing: None,
                 model: None,
                 text: "private text".into(),
@@ -1495,6 +1556,7 @@ mod tests {
         let state = AsrState::new(root.join("app"));
         let store = store(&state).unwrap();
         let model = transcripts::ModelTranscript {
+            audio_selection: None,
             processing: None,
             model: None,
             text: "fixture".into(),
@@ -1590,6 +1652,7 @@ mod tests {
         fs::write(&original, b"same bytes").unwrap();
         let state = AsrState::new(root.join("app"));
         let model = transcripts::ModelTranscript {
+            audio_selection: None,
             processing: None,
             model: None,
             text: "text".into(),
@@ -1623,6 +1686,7 @@ mod tests {
         let state = AsrState::new(root.join("app"));
         let store = store(&state).unwrap();
         let model = transcripts::ModelTranscript {
+            audio_selection: None,
             processing: None,
             model: None,
             text: "private transcript".into(),
@@ -1744,8 +1808,19 @@ mod integration_tests {
         let audio = PathBuf::from(std::env::var("ETHIOPIC_ASR_TEST_WAV").expect("validation WAV"));
         validate_audio(&fs::read(&audio).unwrap()).unwrap();
         let tasks = Mutex::new(HashMap::new());
-        let transcript_id =
-            supervise(&root, &audio, &id(), &AtomicBool::new(false), &tasks).unwrap();
+        let transcript_id = supervise(
+            &root,
+            &audio,
+            &id(),
+            &AtomicBool::new(false),
+            &tasks,
+            transcripts::AudioSelection {
+                channel: None,
+                channels: 1,
+                sample_rate: 16000,
+            },
+        )
+        .unwrap();
         let store = TranscriptStore::new(root.join("transcripts")).unwrap();
         let before = store.get(&transcript_id).unwrap();
         assert_eq!(
@@ -1811,7 +1886,18 @@ mod integration_tests {
             flag.store(true, Ordering::SeqCst);
             false
         });
-        let result = supervise(&root, &audio, &job_id, &cancel, &tasks);
+        let result = supervise(
+            &root,
+            &audio,
+            &job_id,
+            &cancel,
+            &tasks,
+            transcripts::AudioSelection {
+                channel: None,
+                channels: 1,
+                sample_rate: 16000,
+            },
+        );
         assert!(
             monitor.join().unwrap(),
             "worker must reach real model loading before cancellation"
@@ -1834,6 +1920,11 @@ mod integration_tests {
             &id(),
             &AtomicBool::new(true),
             &Mutex::new(HashMap::new()),
+            transcripts::AudioSelection {
+                channel: None,
+                channels: 1,
+                sample_rate: 16000,
+            },
         );
         assert_eq!(result.unwrap_err(), "cancelled");
         assert_eq!(store.list().unwrap().len(), before);
@@ -1945,6 +2036,7 @@ mod managed_bundle_tests {
     fn batch_and_live_transcripts_preserve_their_distinct_model_families() {
         let fixture = fixture();
         let mut result = transcripts::ModelTranscript {
+            audio_selection: None,
             processing: None,
             model: Some("amharic-ctc".into()),
             text: String::new(),

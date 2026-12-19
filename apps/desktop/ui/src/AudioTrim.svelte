@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {uiText} from './interface-language.js';
   import {onMount} from 'svelte';
   import WaveformPlayer from './WaveformPlayer.svelte';
   import {cropPcmWav} from './audio-trim.js';
@@ -23,13 +24,13 @@
 </script>
 <WaveformPlayer bind:this={player} {src} {label} {id} onDuration={loaded} selection={trimOpen&&valid?{start,end}:null} onSelectionChange={select} selectionDisabled={disabled||busy}/>
 <div class="trim-tools">
-  <button class="secondary" aria-expanded={trimOpen} aria-controls={`${id}-trim`} disabled={disabled||busy||duration<.1} onclick={()=>{player?.stop();trimOpen=!trimOpen;if(trimOpen)reset();}}>{trimOpen?'Cancel trim':'Trim recording'}</button>
-  {#if trimOpen}<div id={`${id}-trim`} class="trim-editor" role="region" aria-label="Trim reference recording">
-    <p>Drag the yellow handles, or set the start and end. Keep a clear segment of the voice.</p>
-    <div class="trim-fields"><label>Start (seconds)<input type="number" min="0" max={Math.max(0,end-.1)} step="0.01" value={start} disabled={disabled||busy} oninput={event=>{player?.stop();start=event.currentTarget.valueAsNumber;}}/></label><label>End (seconds)<input type="number" min={start+.1} max={duration} step="0.01" value={end} disabled={disabled||busy} oninput={event=>{player?.stop();end=event.currentTarget.valueAsNumber;}}/></label><span class="selection-length">{valid?(end-start).toFixed(2):'—'} s selected</span></div>
-    {#if !valid}<p role="status">Choose a start before the end, within this recording.</p>{/if}
-    <div class="trim-actions"><button class="secondary" disabled={!valid||disabled||busy} onclick={()=>player?.playSpan(start,end)}>Play selection</button><button class="secondary" disabled={disabled||busy} onclick={reset}>Reset selection</button><button disabled={!valid||disabled||busy} onclick={apply}>{busy?'Trimming…':'Use trimmed copy'}</button></div>
-    <small>Your original file and saved profiles stay unchanged.</small>
+  <button class="secondary" aria-expanded={trimOpen} aria-controls={`${id}-trim`} disabled={disabled||busy||duration<.1} onclick={()=>{player?.stop();trimOpen=!trimOpen;if(trimOpen)reset();}}>{trimOpen?$uiText('Cancel trim'):$uiText('Trim recording')}</button>
+  {#if trimOpen}<div id={`${id}-trim`} class="trim-editor" role="region" aria-label={$uiText("Trim reference recording")}>
+    <p>{$uiText("Drag the yellow handles, or set the start and end. Keep a clear segment of the voice.")}</p>
+    <div class="trim-fields"><label>{$uiText("Start (seconds)")}<input type="number" min="0" max={Math.max(0,end-.1)} step="0.01" value={start} disabled={disabled||busy} oninput={event=>{player?.stop();start=event.currentTarget.valueAsNumber;}}/></label><label>{$uiText("End (seconds)")}<input type="number" min={start+.1} max={duration} step="0.01" value={end} disabled={disabled||busy} oninput={event=>{player?.stop();end=event.currentTarget.valueAsNumber;}}/></label><span class="selection-length">{valid?(end-start).toFixed(2):'—'} s selected</span></div>
+    {#if !valid}<p role="status">{$uiText("Choose a start before the end, within this recording.")}</p>{/if}
+    <div class="trim-actions"><button class="secondary" disabled={!valid||disabled||busy} onclick={()=>player?.playSpan(start,end)}>{$uiText("Play selection")}</button><button class="secondary" disabled={disabled||busy} onclick={reset}>{$uiText("Reset selection")}</button><button disabled={!valid||disabled||busy} onclick={apply}>{busy?$uiText('Trimming…'):$uiText('Use trimmed copy')}</button></div>
+    <small>{$uiText("Your original file and saved profiles stay unchanged.")}</small>
   </div>{/if}
   {#if error}<p class="trim-error" role="alert">{error}</p>{/if}
 </div>

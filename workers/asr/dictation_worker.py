@@ -28,6 +28,14 @@ def event(**fields):
     print(json.dumps({'protocol': 1, **fields}, ensure_ascii=False, allow_nan=False), file=PROTOCOL_OUT, flush=True)
 
 
+def fatal(code):
+    try:
+        event(error=code)
+    finally:
+        # A closed output pipe must not keep orphaned inference running.
+        os._exit(1)
+
+
 class AudioQueue:
     def __init__(self, sample_rate=RATE):
         if sample_rate not in (16000, 48000):
@@ -201,10 +209,6 @@ def run(bundle, output, sample_rate=RATE, noise_config=None):
     prepare_private_runtime()
     prepare_stdin()
     queue = AudioQueue(sample_rate)
-    def fatal(code):
-        event(error=code)
-        # Stop ongoing inference too when stdin closes or the bounded queue fails.
-        os._exit(1)
     def watch_parent():
         try:
             while read_stdin(1):

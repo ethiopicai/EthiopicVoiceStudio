@@ -22,10 +22,16 @@ def extract(wheels, site):
             if len(archive.infolist()) > 10000:
                 raise ValueError('wheel_too_large')
             for entry in archive.infolist():
-                path = PurePosixPath(entry.filename)
-                if path.is_absolute() or '..' in path.parts or '\\' in entry.filename or not path.parts:
+                # ZipInfo normalizes separators on Windows; inspect the raw
+                # name before allowing Windows drive/stream interpretation.
+                name = entry.orig_filename
+                path = PurePosixPath(name)
+                if (path.is_absolute() or '..' in path.parts or '\\' in name
+                        or any(':' in part for part in path.parts)
+                        or any(ord(c) < 32 for c in name) or not path.parts):
                     raise ValueError('unsafe_wheel_path')
-                if stat.S_ISLNK(entry.external_attr >> 16) or entry.filename.endswith('.pth'):
+                if (stat.S_ISLNK(entry.external_attr >> 16) or name.lower().endswith('.pth')
+                        or path.name.lower() in ('sitecustomize.py', 'usercustomize.py')):
                     raise ValueError('unsafe_wheel_entry')
                 if entry.is_dir():
                     continue

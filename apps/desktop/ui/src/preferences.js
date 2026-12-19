@@ -1,15 +1,16 @@
 import {derived,get,writable} from 'svelte/store';
 
 export const PREFERENCES_KEY='ethiopic-studio.preferences.v1';
-/** @typedef {{theme:'system'|'light'|'dark',microphoneId:string}} Preferences */
+/** @typedef {{theme:'system'|'light'|'dark',microphoneId:string,language:'en'|'am'}} Preferences */
 /** @type {Preferences} */
-const defaults={theme:'system',microphoneId:''};
+const defaults={theme:'system',microphoneId:'',language:'en'};
 function storage(){try{return typeof window!=='undefined'?window.localStorage:null;}catch{return null;}}
 /** @param {unknown} value @returns {Preferences} */
 export function validatePreferences(value){
   const v=/** @type {any} */(value);
   if(!v||!['system','light','dark'].includes(v.theme)||typeof v.microphoneId!=='string'||v.microphoneId.length>1024||/[\x00-\x1f]/.test(v.microphoneId))throw new Error('Invalid preferences');
-  return {theme:v.theme,microphoneId:v.microphoneId};
+  if(v.language!==undefined&&!['en','am'].includes(v.language))throw new Error('Invalid interface language');
+  return {theme:v.theme,microphoneId:v.microphoneId,language:v.language??'en'};
 }
 /** @param {Pick<Storage,'getItem'>|null} [source] */
 export function readPreferences(source=storage()){
@@ -28,10 +29,11 @@ export function savePreferences(update,target=storage()){
 export function initializePreferences(){
   const media=window.matchMedia('(prefers-color-scheme: dark)');systemDark.set(media.matches);
   const unsubscribe=effectiveTheme.subscribe(theme=>{document.documentElement.dataset.theme=theme;document.documentElement.style.colorScheme=theme;});
+  const unsubscribeLanguage=preferences.subscribe(value=>{document.documentElement.lang=value.language;});
   /** @param {MediaQueryListEvent} e */const changed=e=>systemDark.set(e.matches);
   /** @param {StorageEvent} e */const synced=e=>{if(e.key===PREFERENCES_KEY)preferences.set(readPreferences());};
   media.addEventListener('change',changed);window.addEventListener('storage',synced);
-  return()=>{unsubscribe();media.removeEventListener('change',changed);window.removeEventListener('storage',synced);};
+  return()=>{unsubscribe();unsubscribeLanguage();media.removeEventListener('change',changed);window.removeEventListener('storage',synced);};
 }
 /** @param {string} deviceId @returns {MediaStreamConstraints} */
 export function microphoneConstraints(deviceId){

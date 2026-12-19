@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {uiText} from './interface-language.js';
  import {onMount} from 'svelte';
  import {invoke} from '@tauri-apps/api/core';
  import {reviewDownload,downloadSize} from './download-review.js';
@@ -14,17 +15,17 @@
  onMount(()=>{void refresh();const timer=setInterval(()=>void refresh(),1500);return()=>{alive=false;clearInterval(timer);};});
 </script>
 {#if status&&(status.supported||details)}
- <section class="noise-control" class:full={details} aria-label="Recognition noise reduction">
-  {#if details}<h3>Speech recognition</h3>{/if}
-  <div class="control-row"><label><input type="checkbox" checked={status.enabled} disabled={disabled||saving||installing||!status.ready} onchange={change}/> Reduce background noise</label>
-   {#if !status.ready&&status.supported&&!installing}<button class="secondary" disabled={disabled||saving} onclick={setup}>{saving?'Preparing…':status.state==='failed'||status.state==='paused'?'Resume setup':`Set up · ${downloadSize(status.total)}`}</button>{/if}
+ <section class="noise-control" class:full={details} aria-label={$uiText("Recognition noise reduction")}>
+  {#if details}<h3>{$uiText("Speech recognition")}</h3>{/if}
+  <div class="control-row"><label><input type="checkbox" checked={status.enabled} disabled={disabled||saving||installing||!status.ready} onchange={change}/> {$uiText("Reduce background noise")}</label>
+   {#if !status.ready&&status.supported&&!installing}<button class="secondary" disabled={disabled||saving} onclick={setup}>{saving?$uiText('Preparing…'):status.state==='failed'||status.state==='paused'?$uiText('Resume setup'):`Set up · ${downloadSize(status.total)}`}</button>{/if}
   </div>
-  {#if installing}<div class="download" role="status"><span>{status.stage}</span><progress aria-label="Noise reduction setup" max="1" value={status.received<status.total?status.received/status.total:undefined}></progress><button class="secondary" onclick={pause}>Pause setup</button></div>
+  {#if installing}<div class="download" role="status"><span>{status.stage}</span><progress aria-label={$uiText("Noise reduction setup")} max="1" value={status.received<status.total?status.received/status.total:undefined}></progress><button class="secondary" onclick={pause}>{$uiText("Pause setup")}</button></div>
   {:else if !status.supported}<p>{status.stage}</p>
-  {:else if status.enabled&&!status.liveReady}<p>Available for recordings and Transcribe after stopping. Live noise reduction is too slow on this computer.</p>
-  {:else if details}<p>Optional processing for Transcription and Dictation. Original recordings stay unchanged. May remove quieter overlapping voices.</p>{/if}
+  {:else if status.enabled&&!status.liveReady}<p>{$uiText("Available for recordings and Transcribe after stopping. Live noise reduction is too slow on this computer.")}</p>
+  {:else if details}<p>{$uiText("Optional processing for Transcription and Dictation. Original recordings stay unchanged. May remove quieter overlapping voices.")}</p>{/if}
   {#if error||status.error}<p class="error" role="alert">{error||status.error}</p>{/if}
-  {#if details&&status.ready}<details><summary>Noise reduction details</summary><dl><div><dt>Model</dt><dd>Inworld Voice Isolator v1 · realtime</dd></div><div><dt>Cache</dt><dd>Ready · private runtime overlay</dd></div><div><dt>Device</dt><dd>{status.device==='mps'?'Apple GPU':'CPU'}</dd></div><div><dt>Live processing</dt><dd>{status.liveReady?'Qualified locally':'Use transcription after stopping'}</dd></div><div><dt>License</dt><dd>Apache-2.0 · Inworld AI</dd></div></dl><p>The model stays ready with the shared recognition engine. Unload Transcription &amp; Dictation in Local models to free its memory.</p><button class="secondary" disabled={disabled||saving||installing} onclick={setup}>Repair noise reduction</button></details>{/if}
+  {#if details&&status.ready}<details><summary>{$uiText("Noise reduction details")}</summary><dl><div><dt>{$uiText("Model")}</dt><dd>Inworld Voice Isolator v1 · realtime</dd></div><div><dt>{$uiText("Cache")}</dt><dd>Ready · private runtime overlay</dd></div><div><dt>{$uiText("Device")}</dt><dd>{status.device==='mps'?$uiText('Apple GPU'):'CPU'}</dd></div><div><dt>{$uiText("Live processing")}</dt><dd>{status.liveReady?$uiText('Qualified locally'):$uiText('Use transcription after stopping')}</dd></div><div><dt>{$uiText("License")}</dt><dd>Apache-2.0 · Inworld AI</dd></div></dl><p>{$uiText("The model stays ready with the shared recognition engine. Unload Transcription & Dictation in Local models to free its memory.")}</p><button class="secondary" disabled={disabled||saving||installing} onclick={setup}>{$uiText("Repair noise reduction")}</button></details>{/if}
  </section>
 {/if}
 <style>

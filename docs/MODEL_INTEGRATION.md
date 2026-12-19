@@ -130,6 +130,13 @@ import formats belongs in audio preparation, not in every model implementation.
 
 ### Recognition example
 
+For stereo and multichannel imports, the host defaults to mixing all channels
+and lets the user select an individual channel before preparing mono 16 kHz input. Channel indexes in saved
+`audio_selection` metadata are zero-based; `channel: null` means a mix, and
+`channels`/`sample_rate` describe the original recording. The host adds this
+metadata, so model adapters do not need to implement channel selection. Original
+recordings remain unchanged and word timings stay relative to the full recording.
+
 The existing ASR loader returns a recognizer and a streaming factory. Its model
 surface can be expressed as:
 

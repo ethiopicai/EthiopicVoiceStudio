@@ -96,12 +96,34 @@ class NoiseTests(unittest.TestCase):
         with self.assertRaises(ValueError):NoiseReducer({**CONFIG, 'device':'invalid'})
         with self.assertRaises(ValueError):NoiseReducer(CONFIG, factory=lambda *a, **k:FakeModel()).begin().push([np.nan])
 
+    def test_valid_wheel_overlay_preserves_payload_without_running_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);wheel=root/'input.whl'
+            payload=b'raise RuntimeError("must not run during extraction")'
+            with zipfile.ZipFile(wheel,'w') as archive:
+                archive.writestr('package/',b'')
+                archive.writestr('package/module.py',payload)
+                archive.writestr('package-1.0.dist-info/METADATA',b'Name: package\n')
+            original=wheel.read_bytes()
+            extract([wheel],root/'site')
+            self.assertEqual((root/'site/package/module.py').read_bytes(),payload)
+            self.assertEqual(wheel.read_bytes(),original)
+
     def test_wheel_overlay_rejects_paths_links_and_startup_hooks(self):
-        for name, mode in [('../outside',0),('/absolute',0),('a\\b',0),('startup.pth',0),('link',0o120777)]:
+        for name, mode in [('../outside',0),('/absolute',0),(r'a\b',0),(r'a\\b',0),
+                           ('C:/outside',0),('C:relative',0),('file:stream',0),
+                           ('startup.pth',0),('startup.PTH',0),('sitecustomize.py',0),
+                           ('usercustomize.py',0),('link',0o120777)]:
             with tempfile.TemporaryDirectory() as directory:
                 root=Path(directory);wheel=root/'input.whl'
                 with zipfile.ZipFile(wheel,'w') as archive:
-                    info=zipfile.ZipInfo(name);info.external_attr=mode<<16;archive.writestr(info,b'bad')
+                    # Windows' ZIP writer sanitizes backslashes; replace a
+                    # same-length safe name to exercise the actual wire input.
+                    safe='x'*len(name) if '\\' in name else name
+                    info=zipfile.ZipInfo(safe);info.external_attr=mode<<16;archive.writestr(info,b'bad')
+                if safe!=name:
+                    wire=wheel.read_bytes();assert wire.count(safe.encode())==2
+                    wheel.write_bytes(wire.replace(safe.encode(),name.encode()))
                 with self.assertRaises(ValueError):extract([wheel],root/'site')
                 self.assertFalse((root/'outside').exists())
 

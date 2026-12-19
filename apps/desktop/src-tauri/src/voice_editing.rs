@@ -662,6 +662,10 @@ fn run_generation_probe(
             include_str!("../../../../workers/editing/audio.py"),
         ),
         (
+            "pcm_wav.py",
+            include_str!("../../../../workers/common/pcm_wav.py"),
+        ),
+        (
             "engine.py",
             include_str!("../../../../workers/editing/engine.py"),
         ),
@@ -1588,6 +1592,10 @@ fn launch(task: &Task, m: &Manifest, plan: &EditingSelection) -> Result<Worker, 
             include_str!("../../../../workers/editing/audio.py"),
         ),
         (
+            "pcm_wav.py",
+            include_str!("../../../../workers/common/pcm_wav.py"),
+        ),
+        (
             "engine.py",
             include_str!("../../../../workers/editing/engine.py"),
         ),
@@ -1985,16 +1993,7 @@ fn create_speech_reference(
     source_media: Option<crate::recording_transfer::Context>,
 ) -> Result<Value, String> {
     let (name, bytes) = crate::audio_import::prepare(name, bytes)?;
-    let wav = hound::WavReader::new(std::io::Cursor::new(&bytes))
-        .map_err(|_| "Use an uncompressed PCM WAV recording")?;
-    let spec = wav.spec();
-    if spec.sample_format != hound::SampleFormat::Int
-        || !matches!(spec.bits_per_sample, 8 | 16 | 24 | 32)
-        || !(1..=8).contains(&spec.channels)
-        || !(8000..=192000).contains(&spec.sample_rate)
-    {
-        return Err("Use an uncompressed integer PCM WAV recording.".into());
-    }
+    let spec = crate::audio_import::pcm_info(&bytes)?;
     let id = identifier();
     let directory = project_dir(root, &id)?;
     fs::create_dir(&directory).map_err(|_| "Could not save project")?;
@@ -2017,7 +2016,7 @@ fn create_speech_reference(
             })
             .unwrap_or_default();
         let version = json!({"audio":"original.wav","text":text.unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" "),"words":words.unwrap_or(json!([])),"regions":regions,"kind":"import","parent":null,"seed":null});
-        let project = json!({"id":id,"name":name.chars().filter(|c|!c.is_control()).take(240).collect::<String>(),"created":now() as f64/1000.,"revision":0,"head":0,"rate":spec.sample_rate,"channels":spec.channels,"width":spec.bits_per_sample/8,"duration":wav.duration() as f64/spec.sample_rate as f64,"versions":[version],"consent":true});
+        let project = json!({"id":id,"name":name.chars().filter(|c|!c.is_control()).take(240).collect::<String>(),"created":now() as f64/1000.,"revision":0,"head":0,"rate":spec.sample_rate,"channels":spec.channels,"width":spec.width,"duration":spec.frames as f64/spec.sample_rate as f64,"versions":[version],"consent":true});
         save_small(&directory.join("project.json"), &project)?;
         Ok(project)
     })();

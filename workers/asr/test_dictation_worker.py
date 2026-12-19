@@ -1,5 +1,10 @@
 import io
+import subprocess
+import sys
 import unittest
+from pathlib import Path
+from unittest.mock import patch
+import dictation_worker
 from dictation_worker import AudioQueue, consume, read_messages, checked_words, MAX_QUEUED
 
 
@@ -8,6 +13,29 @@ def word(text, start=0, end=.1):
 
 
 class DictationTests(unittest.TestCase):
+    def test_closed_output_pipe_cannot_keep_a_worker_process_alive(self):
+        code = (
+            'import os,sys;sys.path.insert(0,' + repr(str(Path(__file__).resolve().parent)) + ');'
+            'from dictation_worker import fatal;'
+            'reader,writer=os.pipe();os.close(reader);os.dup2(writer,1);os.close(writer);'
+            'fatal("parent_closed")'
+        )
+        result = subprocess.run([sys.executable, '-I', '-B', '-c', code],
+                                capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr, b'')
+
+    def test_parent_loss_terminates_even_if_error_reporting_pipe_is_closed(self):
+        for broken in (False, True):
+            with patch.object(dictation_worker, 'event', side_effect=BrokenPipeError() if broken else None), \
+                    patch.object(dictation_worker.os, '_exit') as terminate:
+                if broken:
+                    with self.assertRaises(BrokenPipeError):
+                        dictation_worker.fatal('parent_closed')
+                else:
+                    dictation_worker.fatal('parent_closed')
+                terminate.assert_called_once_with(1)
+
     def test_queue_coalesces_every_waiting_piece_without_dropping_samples(self):
         queue = AudioQueue()
         queue.push([.1] * 1600)

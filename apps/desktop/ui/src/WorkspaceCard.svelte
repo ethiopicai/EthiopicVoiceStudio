@@ -1,10 +1,11 @@
 <script lang="ts">
+  import {uiText} from './interface-language.js';
   import type {Snippet} from 'svelte';
   import RenameRecording from './RenameRecording.svelte';
   let {id,name,detail,expanded=false,checked=false,disabled=false,onOpen,onChecked,children,summary,leading,rename}:{id:string;name:string;detail:string;expanded?:boolean;checked?:boolean;disabled?:boolean;onOpen:()=>void;onChecked:(checked:boolean)=>void;children:Snippet;summary?:Snippet;leading?:Snippet;rename?:{kind:string;id:string;maxLength?:number;onSave?:(title:string)=>Promise<unknown>}}=$props();
 </script>
 <article {id} class="workspace-recording-card" class:expanded class:batch-selected={checked} data-workspace-card={id}>
-  <header><input type="checkbox" aria-label={`Select card: ${name}`} {checked} {disabled} onchange={event=>onChecked(event.currentTarget.checked)}/>{#if leading}{@render leading()}{/if}<button class="card-heading" aria-label={`Open card: ${name}`} aria-expanded={expanded} aria-controls={`${id}-body`} disabled={disabled} onclick={onOpen}><span><strong>{name}</strong><small>{detail}</small></span><span class="card-chevron" aria-hidden="true">{expanded?'⌃':'⌄'}</span></button>{#if rename}<RenameRecording {name} kind={rename.kind} id={rename.id} {disabled} maxLength={rename.maxLength} onSave={rename.onSave}/>{/if}</header>
+  <header><input type="checkbox" aria-label={$uiText('Select card: {name}',{name})} {checked} {disabled} onchange={event=>onChecked(event.currentTarget.checked)}/>{#if leading}{@render leading()}{/if}<button class="card-heading" aria-label={$uiText('Open card: {name}',{name})} aria-expanded={expanded} aria-controls={`${id}-body`} disabled={disabled} onclick={onOpen}><span><strong>{name}</strong><small>{$uiText(detail)}</small></span><span class="card-chevron" aria-hidden="true">{expanded?'⌃':'⌄'}</span></button>{#if rename}<RenameRecording {name} kind={rename.kind} id={rename.id} {disabled} maxLength={rename.maxLength} onSave={rename.onSave}/>{/if}</header>
   <div id={`${id}-body`} class="card-body">{#if expanded}{@render children()}{:else if summary}{@render summary()}{/if}</div>
 </article>
 <style>

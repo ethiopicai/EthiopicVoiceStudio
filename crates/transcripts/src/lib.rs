@@ -53,8 +53,16 @@ pub struct NoiseReduction {
 pub struct RecognitionProcessing {
     pub noise_reduction: NoiseReduction,
 }
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AudioSelection {
+    pub channel: Option<u16>,
+    pub channels: u16,
+    pub sample_rate: u32,
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModelTranscript {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_selection: Option<AudioSelection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub processing: Option<RecognitionProcessing>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -86,6 +94,8 @@ pub struct Correction {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Transcript {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_selection: Option<AudioSelection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub processing: Option<RecognitionProcessing>,
     pub id: String,
     pub revision: u64,
@@ -103,6 +113,51 @@ pub struct Transcript {
     pub audio_file: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_recording_id: Option<String>,
+}
+fn copy_playback_companions(audio: &Path, target: &Path) -> Result<()> {
+    let parent = audio
+        .parent()
+        .ok_or_else(|| fail("Recording folder unavailable"))?;
+    for name in ["audio-preview.json", "playback.json"] {
+        let path = parent.join(name);
+        let metadata = match fs::symlink_metadata(&path) {
+            Ok(m) => m,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e.into()),
+        };
+        if !metadata.is_file() || metadata.file_type().is_symlink() || metadata.len() > 65536 {
+            return Err(fail("Invalid playback metadata"));
+        }
+        let bytes = fs::read(&path)?;
+        if name == "playback.json" {
+            let value: serde_json::Value = serde_json::from_slice(&bytes)?;
+            let name = value["file"]
+                .as_str()
+                .ok_or_else(|| fail("Invalid playback source"))?;
+            if ![
+                "original.mp3",
+                "original.flac",
+                "original.ogg",
+                "original.m4a",
+            ]
+            .contains(&name)
+            {
+                return Err(fail("Invalid playback source"));
+            }
+            let original = parent.join(name);
+            let metadata = fs::symlink_metadata(&original)?;
+            if !metadata.is_file()
+                || metadata.file_type().is_symlink()
+                || metadata.len() > 100 * 1024 * 1024
+                || original.canonicalize()? != parent.canonicalize()?.join(name)
+            {
+                return Err(fail("Invalid original recording"));
+            }
+            fs::copy(original, target.join(name))?;
+        }
+        fs::write(target.join(name), bytes)?;
+    }
+    Ok(())
 }
 fn now() -> u64 {
     SystemTime::now()
@@ -124,6 +179,13 @@ fn safe_id(id: &str) -> Result<()> {
     }
 }
 fn validate_model(m: &ModelTranscript) -> Result<()> {
+    if m.audio_selection.as_ref().is_some_and(|s| {
+        !(1..=8).contains(&s.channels)
+            || !(8000..=192000).contains(&s.sample_rate)
+            || s.channel.is_some_and(|c| c >= s.channels)
+    }) {
+        return Err(fail("Invalid transcription channel selection"));
+    }
     if let Some(processing) = &m.processing {
         let n = &processing.noise_reduction;
         if n.provider != "inworld-voice-isolator-v1-realtime"
@@ -259,6 +321,7 @@ impl TranscriptStore {
         validate_model(model)?;
         if let Some(snapshot) = snapshot {
             validate_model(&ModelTranscript {
+                audio_selection: None,
                 processing: snapshot.processing.clone(),
                 model: snapshot.model.clone(),
                 model_version: snapshot.model_version.clone(),
@@ -301,6 +364,7 @@ impl TranscriptStore {
                 .open(pending.join("audio.wav"))?
                 .sync_all()?;
             let mut t = Transcript {
+                audio_selection: model.audio_selection.clone(),
                 processing: model.processing.clone(),
                 id: id.clone(),
                 revision: 1,
@@ -352,6 +416,7 @@ impl TranscriptStore {
                 file.write_all(context)?;
                 file.sync_all()?;
             }
+            copy_playback_companions(audio_path.as_ref(), &pending)?;
             self.write(&pending, &t)?;
             fs::rename(&pending, self.dir(&id)?)?;
             sync_dir(&self.root)?;
@@ -599,6 +664,7 @@ mod tests {
     }
     fn model() -> ModelTranscript {
         ModelTranscript {
+            audio_selection: None,
             processing: None,
             model: None,
             text: "Hello, world!".into(),

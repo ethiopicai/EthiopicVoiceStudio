@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {uiText} from './interface-language.js';
   import {profileImageFromFile,DEFAULT_PROFILE_IMAGES} from './profile-image.js';
   let {name,image,size=48,disabled=false,onSave}:{name:string;image?:string;size?:number;disabled?:boolean;onSave?:(image:string)=>Promise<void>}=$props();
   let input=$state<HTMLInputElement>(),menu=$state<HTMLDetailsElement>(),busy=$state(false),error=$state('');
@@ -15,13 +16,13 @@
 {/snippet}
 {#if onSave}
   <div class="avatar-upload" style={`--avatar-size:${size}px`}>
-    <button class="profile-avatar editable" type="button" aria-label={`Change profile image for ${name}`} title={busy?'Saving image…':'Change profile image'} disabled={disabled||busy} onclick={()=>input?.click()} aria-busy={busy}>
+    <button class="profile-avatar editable" type="button" aria-label={`Change profile image for ${name}`} title={busy?$uiText('Saving image…'):$uiText('Change profile image')} disabled={disabled||busy} onclick={()=>input?.click()} aria-busy={busy}>
       {@render picture()}<span class="avatar-edit" aria-hidden="true">{busy?'…':'+'}</span>
     </button>
     <input class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" aria-label={`Upload profile image for ${name}`} bind:this={input} disabled={disabled||busy} onchange={choose}/>
     <details class="avatar-presets" bind:this={menu}>
-      <summary aria-label={`Choose default profile image for ${name}`} title="Default profile pictures" onclick={event=>{if(disabled||busy)event.preventDefault();}}><span aria-hidden="true">⌄</span></summary>
-      <div class="portrait-menu"><strong>Default pictures</strong><span>AI generated</span><div class="portrait-options">{#each DEFAULT_PROFILE_IMAGES as portrait}<button type="button" aria-label={`Use ${portrait.label.toLowerCase()} portrait for ${name}`} aria-pressed={displayedImage===portrait.src} disabled={disabled||busy} onclick={()=>usePreset(portrait.src)}><img src={portrait.src} alt=""/><span>{portrait.label}</span></button>{/each}</div></div>
+      <summary aria-label={`Choose default profile image for ${name}`} title={$uiText("Default profile pictures")} onclick={event=>{if(disabled||busy)event.preventDefault();}}><span aria-hidden="true">⌄</span></summary>
+      <div class="portrait-menu"><strong>{$uiText("Default pictures")}</strong><span>AI generated</span><div class="portrait-options">{#each DEFAULT_PROFILE_IMAGES as portrait}<button type="button" aria-label={`Use ${portrait.label.toLowerCase()} portrait for ${name}`} aria-pressed={displayedImage===portrait.src} disabled={disabled||busy} onclick={()=>usePreset(portrait.src)}><img src={portrait.src} alt=""/><span>{portrait.label}</span></button>{/each}</div></div>
     </details>
     {#if error}<p class="avatar-error" role="alert">{error}</p>{/if}
   </div>

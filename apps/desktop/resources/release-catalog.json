@@ -6,8 +6,8 @@
   "sequence": 0,
   "published_at": null,
   "expires_at": null,
-  "minimum_app_version": "0.1.0-rc.3",
-  "bundled_app_version": "0.1.0-rc.3",
+  "minimum_app_version": "0.1.0-rc.4",
+  "bundled_app_version": "0.1.0-rc.4",
   "supported_app_platforms": [
     "macos-aarch64",
     "windows-x86_64"

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {uiText} from './interface-language.js';
   import { onMount } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   import {reviewDownload,downloadSize} from './download-review.js';
@@ -30,42 +31,42 @@
 </script>
 
 {#if !progress?.ready||progress?.canInstall||active||progress?.error||error}
-<section id="voice-tools-setup" class="card resource-setup" class:setup-prominent={prominent} tabindex="-1" aria-label="Voice tools setup">
-  <div class="section-heading"><div><h2>{progress?.ready?'Your voice tools are ready':'Set up your voice tools'}</h2><p>Download only the tools you need. Add others whenever you want.</p></div><span class="pill">On your computer</span></div>
-  {#if !progress?.ready}<p>One simple setup. Choose your tools below. We prepare the selected files and check they work on your computer.</p>{/if}
-  {#if !desktop}<p class="hint">Open the desktop app to prepare this computer.</p>
-  {:else if !progress}<p role="status">Checking setup…</p>
+<section id="voice-tools-setup" class="card resource-setup" class:setup-prominent={prominent} tabindex="-1" aria-label={$uiText("Voice tools setup")}>
+  <div class="section-heading"><div><h2>{progress?.ready?$uiText('Your voice tools are ready'):$uiText('Set up your voice tools')}</h2><p>{$uiText("Download only the tools you need. Add others whenever you want.")}</p></div><span class="pill">{$uiText("On your computer")}</span></div>
+  {#if !progress?.ready}<p>{$uiText("One simple setup. Choose your tools below. We prepare the selected files and check they work on your computer.")}</p>{/if}
+  {#if !desktop}<p class="hint">{$uiText("Open the desktop app to prepare this computer.")}</p>
+  {:else if !progress}<p role="status">{$uiText("Checking setup…")}</p>
   {:else}
-    <div class="setup-status" role="status"><span class="setup-pulse" class:moving={active} aria-hidden="true"></span><span>{progress.stage}</span></div>
+    <div class="setup-status" role="status"><span class="setup-pulse" class:moving={active} aria-hidden="true"></span><span>{$uiText(progress.stage)}</span></div>
     <fieldset class="setup-choices" disabled={active||busy}>
-      <legend>Your download</legend>
-      <label class="profile-choice">Download profile
+      <legend>{$uiText("Your download")}</legend>
+      <label class="profile-choice">{$uiText("Download profile")}
         <select bind:value={choices.profile} onchange={()=>dirty=true}>
-          <option value="compact">Smaller download (recommended)</option>
-          <option value="hardware">Hardware optimized</option>
+          <option value="compact">{$uiText("Smaller download (recommended)")}</option>
+          <option value="hardware">{$uiText("Hardware optimized")}</option>
         </select>
       </label>
-      <p class="hint">{choices.profile==='compact'?'Uses smaller CPU models, even if you have a GPU. Saves download size and storage.':'Uses models and runtimes matched to this computer, including a compatible GPU. Downloads can be much larger.'}</p>
-      <label class="tool-choice"><input type="checkbox" bind:checked={choices.recognition} onchange={()=>dirty=true}/><span>Transcription &amp; Dictation<small>One shared download for both tools.</small></span></label>
-      <label class="tool-choice"><input type="checkbox" bind:checked={choices.speech} onchange={()=>dirty=true}/><span>Text to Speech<small>Synthesize speech with a default or reference voice.</small></span></label>
-      <p class="hint">Voice Cleanup, Voice Editing and background noise reduction are optional. Download them later from their workspace; they are not included here.</p>
-      {#if !validChoices}<p class="hint" role="status">Choose at least one tool, or return to setup later.</p>{/if}
+      <p class="hint">{choices.profile==='compact'?$uiText('Uses smaller CPU models, even if you have a GPU. Saves download size and storage.'):$uiText('Uses models and runtimes matched to this computer, including a compatible GPU. Downloads can be much larger.')}</p>
+      <label class="tool-choice"><input type="checkbox" bind:checked={choices.recognition} onchange={()=>dirty=true}/><span>{$uiText("Transcription & Dictation")}<small>{$uiText("One shared download for both tools.")}</small></span></label>
+      <label class="tool-choice"><input type="checkbox" bind:checked={choices.speech} onchange={()=>dirty=true}/><span>{$uiText("Text to Speech")}<small>{$uiText("Synthesize speech with a default or reference voice.")}</small></span></label>
+      <p class="hint">{$uiText("Voice Cleanup, Voice Editing and background noise reduction are optional. Download them later from their workspace; they are not included here.")}</p>
+      {#if !validChoices}<p class="hint" role="status">{$uiText("Choose at least one tool, or return to setup later.")}</p>{/if}
     </fieldset>
-    <ol class="setup-steps" aria-label="Voice setup steps">{#each progress.steps??[] as step,index}<li class:done={step.state==='done'} class:current={step.state==='active'} class:attention={['paused','failed'].includes(step.state)} aria-current={step.state==='active'?'step':undefined}><span class="step-marker" aria-hidden="true">{step.state==='done'?'✓':index+1}</span><span>{step.title}<small>{step.state==='done'?'Done':step.state==='active'?'In progress…':step.state==='paused'?'Paused':step.state==='failed'?'Needs another try':'Waiting'}</small></span></li>{/each}</ol>
+    <ol class="setup-steps" aria-label={$uiText("Voice setup steps")}>{#each progress.steps??[] as step,index}<li class:done={step.state==='done'} class:current={step.state==='active'} class:attention={['paused','failed'].includes(step.state)} aria-current={step.state==='active'?'step':undefined}><span class="step-marker" aria-hidden="true">{step.state==='done'?'✓':index+1}</span><span>{$uiText(step.title)}<small>{step.state==='done'?$uiText('Done'):step.state==='active'?$uiText('In progress…'):step.state==='paused'?$uiText('Paused'):step.state==='failed'?$uiText('Needs another try'):$uiText('Waiting')}</small></span></li>{/each}</ol>
     {#if (progress.canInstall&&!progress.ready)||dirty}
       {#if active||progress.totalBytes>0&&['paused','failed'].includes(progress.state)}
-      <div class="progress-meta"><span>{['preparing','installing','checking','activating'].includes(progress.state)?'Finishing setup':progress.state==='completed'?'Ready':progress.state==='installed'?'Installed':`${percent}% downloaded`}</span><span>{progress.totalBytes>0?`${size(progress.downloadedBytes)} / ${size(progress.totalBytes)}`:'This can take a few minutes.'}</span></div>
-      {#if active&&progress.state!=='downloading'}<progress max="100" aria-label="Voice tools setup progress">Working…</progress>
-      {:else}<progress max="100" value={percent} aria-label="Voice tools download progress">{percent}%</progress>{/if}
+      <div class="progress-meta"><span>{['preparing','installing','checking','activating'].includes(progress.state)?$uiText('Finishing setup'):progress.state==='completed'?$uiText('Ready'):progress.state==='installed'?$uiText('Installed'):$uiText('{percent}% downloaded',{percent})}</span><span>{progress.totalBytes>0?`${size(progress.downloadedBytes)} / ${size(progress.totalBytes)}`:$uiText('This can take a few minutes.')}</span></div>
+      {#if active&&progress.state!=='downloading'}<progress max="100" aria-label={$uiText("Voice tools setup progress")}>{$uiText("Working…")}</progress>
+      {:else}<progress max="100" value={percent} aria-label={$uiText("Voice tools download progress")}>{percent}%</progress>{/if}
       {/if}
-      <p class="hint">Downloads come from EthiopicAI’s public Hugging Face resources. Your recordings and transcripts stay on this computer.</p>
+      <p class="hint">{$uiText("Downloads come from EthiopicAI’s public Hugging Face resources. Your recordings and transcripts stay on this computer.")}</p>
       {#if choices.speech&&!active}<label class="setup-consent"><input type="checkbox" bind:checked={consent}/>Studio is licensed for non-commercial use; model licenses are separate. I have permission to use my reference recordings.</label>{/if}
-      <div class="setup-controls"><button onclick={control} disabled={busy||(!active&&(!validChoices||choices.speech&&!consent))||progress.state==='activating'}>{busy?'Please wait…':dirty?'Review download':active?(progress.state==='downloading'?'Pause download':'Pause setup'):progress.state==='paused'||progress.state==='failed'?'Continue setup':['completed','installed'].includes(progress.state)?'Repair voice tools':'Download voice tools'}</button><span>Pause or close the app and continue later. Setup keeps the previous working tools safe.</span></div>
+      <div class="setup-controls"><button onclick={control} disabled={busy||(!active&&(!validChoices||choices.speech&&!consent))||progress.state==='activating'}>{busy?$uiText('Please wait…'):dirty?$uiText('Review download'):active?(progress.state==='downloading'?$uiText('Pause download'):$uiText('Pause setup')):progress.state==='paused'||progress.state==='failed'?$uiText('Continue setup'):['completed','installed'].includes(progress.state)?$uiText('Repair voice tools'):$uiText('Download voice tools')}</button><span>{$uiText("Pause or close the app and continue later. Setup keeps the previous working tools safe.")}</span></div>
     {/if}
-    {#if progress.ready&&!dirty}<button class="secondary" onclick={control} disabled={busy}>Check voice tools again</button>{/if}
+    {#if progress.ready&&!dirty}<button class="secondary" onclick={control} disabled={busy}>{$uiText("Check voice tools again")}</button>{/if}
     {#if progress.error}<p class="notice error" role="alert">{progress.error}</p>{/if}
   {/if}
-  {#if error}<p class="notice error" role="alert">{error}</p><button class="secondary" onclick={()=>{error='';void refresh();}}>Check again</button>{/if}
+  {#if error}<p class="notice error" role="alert">{error}</p><button class="secondary" onclick={()=>{error='';void refresh();}}>{$uiText("Check again")}</button>{/if}
 </section>
 {/if}
 

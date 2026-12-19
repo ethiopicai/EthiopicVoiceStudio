@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {uiText} from './interface-language.js';
   import RecordingDeleteDialog from './RecordingDeleteDialog.svelte';
   import {recordingSelectionKey,pruneRecordingSelection} from './recording-selection.js';
   import type {HistoryEntry,HistoryDeleteItem,HistoryDeleteResult} from './history-selection-types';
@@ -23,9 +24,9 @@
     finally{busy=false;}
   }
 </script>
-<div class="history-selection" role="group" aria-label={label}>
-  <label><input bind:this={all} type="checkbox" aria-label={selectAllLabel} checked={entries.length>0&&valid.length===entries.length} disabled={locked||!entries.length} onchange={event=>selected=event.currentTarget.checked?entries.map(entry=>recordingSelectionKey(entry.kind,entry.id)):[]}/><span>{valid.length?`${valid.length} selected`:'Select all'}</span></label>
-  {#if valid.length}<button class="secondary delete-selected" disabled={locked} onclick={request}>{deleteLabel}</button><button class="secondary" disabled={locked} onclick={()=>selected=[]}>Clear</button>{/if}
+<div class="history-selection" role="group" aria-label={$uiText(label)}>
+  <label><input bind:this={all} type="checkbox" aria-label={$uiText(selectAllLabel)} checked={entries.length>0&&valid.length===entries.length} disabled={locked||!entries.length} onchange={event=>selected=event.currentTarget.checked?entries.map(entry=>recordingSelectionKey(entry.kind,entry.id)):[]}/><span>{valid.length?$uiText('{count} selected',{count:valid.length}):$uiText('Select all')}</span></label>
+  {#if valid.length}<button class="secondary delete-selected" disabled={locked} onclick={request}>{$uiText(deleteLabel)}</button><button class="secondary" disabled={locked} onclick={()=>selected=[]}>{$uiText("Clear")}</button>{/if}
 </div>
 {#if notice}<p class="selection-notice" role="status">{notice}</p>{/if}
 <RecordingDeleteDialog {target} {busy} blocked={disabled} {error} count={items.length} {names} {singular} {plural} {description} onCancel={close} onConfirm={confirm}/>

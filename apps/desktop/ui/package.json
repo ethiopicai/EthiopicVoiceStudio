@@ -15,7 +15,7 @@
     "test:asr-runtime-browser": "node --test tests/asr-runtime.browser.mjs",
     "test:recording-batch-browser": "node --test tests/recording-batch.browser.mjs",
     "test:resource-setup-browser": "node --test tests/resource-setup.browser.mjs",
-    "test:browser": "node --test tests/*.browser.mjs"
+    "test:browser": "node --test --test-concurrency=2 --test-timeout=90000 tests/*.browser.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.0.0",

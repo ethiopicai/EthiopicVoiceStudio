@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {uiText} from './interface-language.js';
   import {onMount,type Snippet} from 'svelte';
   let {id,label,storageKey,history,controls,children,open=$bindable(true)}:{id:string;label:string;storageKey:string;history:Snippet;controls?:Snippet;children:Snippet;open?:boolean}=$props();
   let layout=$state<HTMLElement>(),layoutWidth=$state(850),width=$state(260),resizing=$state(false),storageReady=$state(false);
@@ -22,14 +23,14 @@
 <div class="history-layout" bind:this={layout} class:history-hidden={!open} class:resizing style={`--history-width:${visibleWidth}px`}>
   {#if open}
     <section {id} class="history-panel" aria-label={label}>
-      <div class="history-heading"><h2>History</h2><button class="secondary icon-button" aria-label={`Hide ${label.toLowerCase()}`} aria-expanded="true" aria-controls={id} onclick={()=>open=false}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4V4Zm11 0v16m-4-12-4 4 4 4"/></svg></button></div>
+      <div class="history-heading"><h2>{$uiText("History")}</h2><button class="secondary icon-button" aria-label={`Hide ${label.toLowerCase()}`} aria-expanded="true" aria-controls={id} onclick={()=>open=false}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4V4Zm11 0v16m-4-12-4 4 4 4"/></svg></button></div>
       {#if controls}{@render controls()}{/if}
       <div class="history-scroll">{@render history()}</div>
     </section>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (Keyboard-resizable window separator.) -->
-    <div class="history-resizer" role="separator" tabindex="0" aria-label={`Resize ${label.toLowerCase()}`} aria-orientation="vertical" aria-controls={id} aria-valuemin={Math.round(minimum)} aria-valuemax={Math.round(maximum)} aria-valuenow={Math.round(visibleWidth)} title="Drag to resize history. Use arrow keys when focused." onpointerdown={beginResize} onpointermove={moveResize} onpointerup={endResize} onpointercancel={endResize} onlostpointercapture={endResize} onkeydown={resizeKey} ondblclick={()=>{setWidth(260);saveWidth();}}></div>
+    <div class="history-resizer" role="separator" tabindex="0" aria-label={`Resize ${label.toLowerCase()}`} aria-orientation="vertical" aria-controls={id} aria-valuemin={Math.round(minimum)} aria-valuemax={Math.round(maximum)} aria-valuenow={Math.round(visibleWidth)} title={$uiText("Drag to resize history. Use arrow keys when focused.")} onpointerdown={beginResize} onpointermove={moveResize} onpointerup={endResize} onpointercancel={endResize} onlostpointercapture={endResize} onkeydown={resizeKey} ondblclick={()=>{setWidth(260);saveWidth();}}></div>
   {/if}
-  <div class="history-main">{#if !open}<div class="history-toolbar"><button class="secondary" aria-label={`Show ${label.toLowerCase()}`} aria-expanded="false" aria-controls={id} onclick={()=>open=true}>Show history</button></div>{/if}{@render children()}</div>
+  <div class="history-main">{#if !open}<div class="history-toolbar"><button class="secondary" aria-label={`Show ${label.toLowerCase()}`} aria-expanded="false" aria-controls={id} onclick={()=>open=true}>{$uiText("Show history")}</button></div>{/if}{@render children()}</div>
 </div>
 
 <style>

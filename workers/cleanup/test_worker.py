@@ -5,9 +5,23 @@ from pathlib import Path
 from unittest.mock import patch
 import numpy as np
 from worker import read_pcm, chunk_ranges, scaled_stft, enhance_recording
+from test_pcm_wav import wav_bytes
 
 
 class WorkerTests(unittest.TestCase):
+    def test_extensible_and_classic_pcm_decode_identically_without_source_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'input.wav'
+            for width in (1, 2, 3, 4):
+                classic, _ = wav_bytes(width, extensible=False)
+                extended, _ = wav_bytes(width)
+                path.write_bytes(classic)
+                expected, rate = read_pcm(path)
+                path.write_bytes(extended)
+                actual, actual_rate = read_pcm(path)
+                np.testing.assert_array_equal(actual, expected)
+                self.assertEqual(actual_rate, rate)
+                self.assertEqual(path.read_bytes(), extended)
     def test_pcm_import_keeps_stereo_and_rate(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'input.wav'

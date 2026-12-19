@@ -4,7 +4,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
     fs,
-    io::{BufRead, BufReader, Cursor, Read},
+    io::{BufRead, BufReader, Read},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{
@@ -231,25 +231,10 @@ fn validate_audio(bytes: &[u8]) -> Result<AudioSpec, String> {
     if bytes.len() > MAX_AUDIO || bytes.len() < 44 {
         return Err("Choose a PCM WAV recording up to 100 MB".into());
     }
-    let mut reader = hound::WavReader::new(Cursor::new(bytes))
-        .map_err(|_| "Choose a readable PCM WAV recording")?;
-    let s = reader.spec();
-    let frames = reader.duration();
-    if s.sample_format != hound::SampleFormat::Int
-        || ![8, 16, 24, 32].contains(&s.bits_per_sample)
-        || !(1..=2).contains(&s.channels)
-        || !(8000..=48000).contains(&s.sample_rate)
-        || frames == 0
-    {
+    let s = crate::audio_import::pcm_info(bytes)?;
+    let frames = s.frames;
+    if !(1..=2).contains(&s.channels) || !(8000..=48000).contains(&s.sample_rate) || frames == 0 {
         return Err("Use mono or stereo PCM WAV audio at 8–48 kHz".into());
-    }
-    let mut count = 0u64;
-    for sample in reader.samples::<i32>() {
-        sample.map_err(|_| "Recording contains unreadable samples")?;
-        count += 1;
-    }
-    if count != frames as u64 * s.channels as u64 {
-        return Err("Recording is incomplete".into());
     }
     Ok(AudioSpec {
         sample_rate: s.sample_rate,
@@ -616,6 +601,11 @@ fn supervise(
     )
     .map_err(|_| "Could not prepare voice tools")?;
     fs::write(
+        work.join("pcm_wav.py"),
+        include_str!("../../../../workers/common/pcm_wav.py"),
+    )
+    .map_err(|_| "Could not prepare cleanup audio reader")?;
+    fs::write(
         work.join("mamba_reference.py"),
         include_str!("../../../../workers/cleanup/mamba_reference.py"),
     )
@@ -931,6 +921,7 @@ pub(crate) fn forget_history(state: &CleanupState, recordings: &[String], result
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Cursor;
     #[test]
     fn history_deletion_forgets_matching_completed_jobs_only() {
         let state = CleanupState::new(std::env::temp_dir().join(id()));

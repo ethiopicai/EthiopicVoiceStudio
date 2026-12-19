@@ -10,7 +10,7 @@ use std::{
 use tauri::Manager;
 use transcripts::{Transcript, TranscriptStore};
 static SEQUENCE: AtomicU64 = AtomicU64::new(0);
-const MAX_AUDIO: u64 = 100 * 1024 * 1024;
+const MAX_AUDIO: u64 = crate::audio_import::MAX_TRANSCRIPTION_PCM as u64;
 #[derive(Serialize)]
 pub struct Exported {
     pub name: String,
@@ -374,6 +374,7 @@ mod tests {
             fs::write(&original, b"original audio").unwrap();
             let store = TranscriptStore::new(root.join("app/transcripts")).unwrap();
             let model = transcripts::ModelTranscript {
+                audio_selection: None,
                 processing: None,
                 model: None,
                 text: "ሰላም ዓለም again".into(),

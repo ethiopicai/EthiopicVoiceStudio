@@ -9,6 +9,11 @@ import sys
 import types
 import wave
 
+common = Path(__file__).resolve().parents[1] / 'common'
+if common.is_dir():
+    sys.path.insert(0, str(common))
+from pcm_wav import read_pcm_wav
+
 
 PROTOCOL_OUT = sys.stdout
 
@@ -18,13 +23,9 @@ def event(stage):
 
 def read_pcm(path):
     import numpy as np
-    with wave.open(str(path), 'rb') as file:
-        channels, rate, width = file.getnchannels(), file.getframerate(), file.getsampwidth()
-        frames = file.getnframes()
-        if file.getcomptype() != 'NONE' or channels not in (1, 2) or not 8000 <= rate <= 48000 or width not in (1, 2, 3, 4):
-            raise ValueError('unsupported_audio')
-        raw = file.readframes(frames)
-    if len(raw) != frames * channels * width or frames < rate // 10:
+    pcm = read_pcm_wav(path)
+    channels, rate, width, raw, frames = pcm.channels, pcm.rate, pcm.width, pcm.data, pcm.frames
+    if channels not in (1, 2) or rate > 48000 or frames < rate // 10:
         raise ValueError('unsupported_audio')
     if width == 1:
         audio = (np.frombuffer(raw, np.uint8).astype(np.float32) - 128) / 128

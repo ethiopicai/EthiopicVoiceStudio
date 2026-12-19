@@ -1,9 +1,10 @@
 <script lang="ts">
+  import {uiText} from './interface-language.js';
   import type {Snippet} from 'svelte';
   let {title,label,actions,children}:{title:string;label?:string;actions?:Snippet;children:Snippet}=$props();
 </script>
-<section class="recording-panel" aria-label={label??title}>
-  <div class="panel-heading"><h2>{title}</h2>{#if actions}<div class="panel-actions">{@render actions()}</div>{/if}</div>
+<section class="recording-panel" aria-label={$uiText(label??title)}>
+  <div class="panel-heading"><h2>{$uiText(title)}</h2>{#if actions}<div class="panel-actions">{@render actions()}</div>{/if}</div>
   {@render children()}
 </section>
 <style>

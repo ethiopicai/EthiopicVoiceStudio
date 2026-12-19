@@ -1,8 +1,9 @@
 <script lang="ts">
+  import {uiText} from './interface-language.js';
   import { onMount,untrack } from 'svelte';
   import { waveformPeaks, normalizeWaveformPeaks, formatAudioTime, boundedSeek } from './waveform.js';
   import {cropDecodedAudio} from './audio-trim.js';
-  let { src, label, id, onExclusivePlay, onPlaybackPosition, regions=[],selection=null,onSelectionChange,onDuration,selectionDisabled=false }: { src:string; label:string; id:string; onExclusivePlay?:(id:string)=>void; onPlaybackPosition?:(seconds:number,playing:boolean)=>void;regions?:{start:number;end:number}[];selection?:{start:number;end:number}|null;onSelectionChange?:(start:number,end:number)=>void;onDuration?:(seconds:number)=>void;selectionDisabled?:boolean } = $props();
+  let { src, label, id, onExclusivePlay, onPlaybackPosition, regions=[],selection=null,onSelectionChange,onDuration,selectionDisabled=false, preview=null }: { src:string; label:string; id:string; onExclusivePlay?:(id:string)=>void; onPlaybackPosition?:(seconds:number,playing:boolean)=>void;regions?:{start:number;end:number}[];selection?:{start:number;end:number}|null;onSelectionChange?:(start:number,end:number)=>void;onDuration?:(seconds:number)=>void;selectionDisabled?:boolean;preview?:import('./audio-preview').AudioPreview|null } = $props();
   let track=$state<HTMLDivElement>();
   let dragging:'start'|'end'|null=null;
   let media = $state<HTMLAudioElement>();
@@ -14,6 +15,8 @@
   let generation = 0, request = 0, frame = 0, spanStart = 0, spanClock = 0;
   let mounted = false;
   let loadedSrc = '';
+  let loadedPreview:typeof preview=null;
+  let mediaSpanEnd:number|null=null;
   $effect(() => { onPlaybackPosition?.(position,playing); });
   $effect(() => { const value=duration,callback=onDuration;untrack(()=>callback?.(value)); });
   export async function croppedAudio(start:number,end:number){const value=await decode();return cropDecodedAudio(Array.from({length:value.numberOfChannels},(_,i)=>value.getChannelData(i)),value.sampleRate,start,end);}
@@ -23,7 +26,7 @@
   function trimKey(event:KeyboardEvent,edge:'start'|'end'){if(!selection)return;const step=event.shiftKey?1:.1;let value=selection[edge];if(event.key==='ArrowLeft'||event.key==='ArrowDown')value-=step;else if(event.key==='ArrowRight'||event.key==='ArrowUp')value+=step;else if(event.key==='Home')value=0;else if(event.key==='End')value=duration;else return;event.preventDefault();moveTrim(edge,value);}
   function announce() { onExclusivePlay?.(id); window.dispatchEvent(new CustomEvent('ethiopic-audio-play',{detail:id})); }
   export function stop() {
-    request++; cancelAnimationFrame(frame);
+    mediaSpanEnd=null;request++; cancelAnimationFrame(frame);
     if (source) { const old = source; source = null; try { old.stop(); } catch { /* Already ended. */ } old.disconnect(); }
     media?.pause(); playing = false;
   }
@@ -49,12 +52,19 @@
   async function loadWaveform() {
     const token=generation;
     loading = true;
+    if(preview){
+      if(Number.isFinite(preview.duration)&&preview.duration>0&&preview.peaks.length===240&&preview.peaks.every(p=>Number.isFinite(p.min)&&Number.isFinite(p.max)&&p.min<=p.max)){
+        duration=preview.duration;peaks=normalizeWaveformPeaks(preview.peaks);loading=false;return;
+      }
+      loading=false;error='Waveform unavailable. Use the audio controls below.';return;
+    }
     try { await decode(); } catch { if (mounted && token===generation) error = 'Waveform unavailable. Use the audio controls below. Precise word playback may be unavailable.'; }
     finally { if (mounted && token===generation) loading = false; }
   }
   function animateMedia() {
     if (!mounted || source || !media || media.paused) return;
     position = media.currentTime;
+    if(mediaSpanEnd!==null&&position>=mediaSpanEnd){const end=mediaSpanEnd;stop();position=end;return;}
     frame = requestAnimationFrame(animateMedia);
   }
   function animateSpan(end:number) {
@@ -65,6 +75,12 @@
   export async function playSpan(start:number,end:number):Promise<void> {
     stop(); const token = request; error = '';
     if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) { error = 'This word has no usable audio timing.'; return; }
+    if(preview){
+      if(!media||end>duration){error='This word has no usable audio timing.';return;}
+      media.currentTime=start;position=start;mediaSpanEnd=end;announce();
+      try{await media.play();}catch{error='Playback could not start. Try the audio controls below.';}
+      return;
+    }
     try {
       context ??= new AudioContext(); await context.resume();
       if (!mounted || token!==request) return;
@@ -92,19 +108,19 @@
     frame=requestAnimationFrame(animateMedia);
   }
   function seek(value:number) { stop(); position = boundedSeek(value,duration); if (media) media.currentTime = position; }
-  $effect(() => { const next = src; if (mounted && next !== loadedSrc) { reset(); loadedSrc = next; void loadWaveform(); } });
+  $effect(() => { const next = src,nextPreview=preview; if (mounted && (next !== loadedSrc||nextPreview!==loadedPreview)) { reset(); loadedSrc = next;loadedPreview=nextPreview; void loadWaveform(); } });
   onMount(()=>{
-    mounted = true; loadedSrc = src; void loadWaveform();
+    mounted = true; loadedSrc = src;loadedPreview=preview; void loadWaveform();
     const other = (event:Event) => { if ((event as CustomEvent<string>).detail !== id) stop(); };
     window.addEventListener('ethiopic-audio-play',other);
     return ()=>{ mounted = false; reset();media?.removeAttribute('src');media?.load(); window.removeEventListener('ethiopic-audio-play',other); if(context) void context.close().catch(()=>{}); context = null; };
   });
 </script>
 <div class="waveform-player" aria-label={label}>
-  <button class="play-toggle" onclick={toggle} aria-label={playing ? `Pause ${label}` : `Play ${label}`} disabled={!src}><svg viewBox="0 0 20 20" aria-hidden="true">{#if playing}<path d="M5 4h3v12H5zm7 0h3v12h-3z"/>{:else}<path d="m6 3 11 7-11 7z"/>{/if}</svg></button>
+  <button class="play-toggle" onclick={toggle} aria-label={playing ? $uiText('Pause {name}',{name:label}) : $uiText('Play {name}',{name:label})} disabled={!src}><svg viewBox="0 0 20 20" aria-hidden="true">{#if playing}<path d="M5 4h3v12H5zm7 0h3v12h-3z"/>{:else}<path d="m6 3 11 7-11 7z"/>{/if}</svg></button>
   <div class="waveform-body">
     <div class="waveform-track" bind:this={track}>
-      {#if peaks.length}<svg viewBox="0 0 240 48" preserveAspectRatio="none" aria-hidden="true">{#each regions as region}{#if Number.isFinite(region.start)&&Number.isFinite(region.end)&&duration>0}<rect class="edit-region" x={Math.max(0,region.start)/duration*240} y="0" width={Math.max(1,(Math.min(duration,region.end)-Math.max(0,region.start))/duration*240)} height="48"/>{/if}{/each}{#each peaks as peak,i}<line x1={(i+.5)*240/peaks.length} x2={(i+.5)*240/peaks.length} y1={24-peak.max*23} y2={24-peak.min*23} class:played={i/peaks.length <= position/(duration || 1)}/>{/each}<line class="playhead" x1={position/(duration || 1)*240} x2={position/(duration || 1)*240} y1="0" y2="48"/></svg>{:else}<span class="waveform-message">{loading ? 'Reading waveform…' : 'Waveform unavailable'}</span>{/if}
+      {#if peaks.length}<svg viewBox="0 0 240 48" preserveAspectRatio="none" aria-hidden="true">{#each regions as region}{#if Number.isFinite(region.start)&&Number.isFinite(region.end)&&duration>0}<rect class="edit-region" x={Math.max(0,region.start)/duration*240} y="0" width={Math.max(1,(Math.min(duration,region.end)-Math.max(0,region.start))/duration*240)} height="48"/>{/if}{/each}{#each peaks as peak,i}<line x1={(i+.5)*240/peaks.length} x2={(i+.5)*240/peaks.length} y1={24-peak.max*23} y2={24-peak.min*23} class:played={i/peaks.length <= position/(duration || 1)}/>{/each}<line class="playhead" x1={position/(duration || 1)*240} x2={position/(duration || 1)*240} y1="0" y2="48"/></svg>{:else}<span class="waveform-message">{loading ? $uiText('Reading waveform…') : $uiText('Waveform unavailable')}</span>{/if}
       <input type="range" min="0" max={duration || 0} step="0.01" value={position} disabled={!duration} oninput={(event)=>seek(Number(event.currentTarget.value))} aria-label={`Seek ${label}`} aria-valuetext={`${formatAudioTime(position)} of ${formatAudioTime(duration)}`}/>
       {#if selection&&duration>0}<div class="trim-selection" style:left={`${selection.start/duration*100}%`} style:width={`${(selection.end-selection.start)/duration*100}%`} aria-hidden="true"></div>
         {#each ['start','end'] as edge}{@const boundary=edge as 'start'|'end'}<button type="button" class="trim-handle" style:left={`${selection[boundary]/duration*100}%`} role="slider" aria-label={`Trim ${edge}`} aria-orientation="horizontal" aria-valuemin={boundary==='start'?0:selection.start+Math.min(.1,duration)} aria-valuemax={boundary==='end'?duration:selection.end-Math.min(.1,duration)} aria-valuenow={selection[boundary]} aria-valuetext={`${selection[boundary].toFixed(2)} seconds`} disabled={selectionDisabled} onpointerdown={event=>startTrim(event,boundary)} onpointermove={trimPointer} onpointerup={()=>dragging=null} onpointercancel={()=>dragging=null} onlostpointercapture={()=>dragging=null} onkeydown={event=>trimKey(event,boundary)}><span aria-hidden="true"></span></button>{/each}

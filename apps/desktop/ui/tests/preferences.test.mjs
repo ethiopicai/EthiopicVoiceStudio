@@ -4,15 +4,27 @@ import {get} from 'svelte/store';
 import {PREFERENCES_KEY,preferences,readPreferences,savePreferences,microphoneConstraints,validatePreferences} from '../src/preferences.js';
 import {dictationStartupMessage} from '../src/dictation-startup.js';
 
+test('microphone permission guidance follows the native platform with a safe fallback',()=>{
+  const denied={name:'NotAllowedError'};
+  const windows=dictationStartupMessage(denied,'microphone','windows');
+  assert.match(windows,/Windows Settings/);assert.match(windows,/desktop apps/);assert.doesNotMatch(windows,/macOS/);
+  for(const platform of ['macos','darwin','MacIntel']){
+    const mac=dictationStartupMessage(denied,'microphone',platform);
+    assert.match(mac,/macOS System Settings/);assert.doesNotMatch(mac,/Windows/);
+  }
+  const unknown=dictationStartupMessage({name:'PermissionDeniedError'},'microphone','unknown');
+  assert.match(unknown,/system settings/);assert.doesNotMatch(unknown,/macOS|Windows/);
+});
+
 test('settings survive serialization and unavailable storage keeps the previous choice',()=>{
   let saved;
   const storage={setItem:(key,value)=>{assert.equal(key,PREFERENCES_KEY);saved=value;},getItem:()=>saved};
   savePreferences({theme:'dark',microphoneId:'usb-input'},storage);
-  assert.deepEqual(readPreferences(storage),{theme:'dark',microphoneId:'usb-input'});
+  assert.deepEqual(readPreferences(storage),{theme:'dark',microphoneId:'usb-input',language:'en'});
   assert.throws(()=>savePreferences({theme:'light'},{setItem:()=>{throw Error('disk full');}}));
   assert.equal(get(preferences).theme,'dark');
   assert.throws(()=>savePreferences({theme:'light'},null));
-  assert.deepEqual(readPreferences({getItem:()=>'{broken'}),{theme:'system',microphoneId:''});
+  assert.deepEqual(readPreferences({getItem:()=>'{broken'}),{theme:'system',microphoneId:'',language:'en'});
   for(const bad of [{theme:'blue',microphoneId:''},{theme:'dark',microphoneId:'\n'},null])assert.throws(()=>validatePreferences(bad));
 });
 test('microphone selection is exact and system default leaves device selection to the OS',()=>{

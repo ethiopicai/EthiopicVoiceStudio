@@ -160,6 +160,9 @@ def change_audio(ed, pcm, orig_text, new_text, words, seed, steps, progress=lamb
         if not events:
             raise Refused('no_change')
         replacement,regions=splice_result(clip,out,events)
+        if replacement.data == clip.data:
+            # A float difference below the saved PCM precision is also a no-op.
+            raise Refused('no_change')
         if not preserved(clip,replacement,regions):
             raise RuntimeError('PCM preservation check failed')
         delta=(replacement.frames-clip.frames)/pcm.rate

@@ -1,19 +1,20 @@
 <script lang="ts">
+  import {uiText} from './interface-language.js';
   import {downloadSize} from './download-review.js';
   let {notice,onOpen}:{notice:ReturnType<typeof import('./voice-setup.js').voiceSetupNotice>;onOpen:()=>void}=$props();
 </script>
 
-<section class="voice-setup-notice" class:needs-attention={notice.phase==='failed'} aria-label="Voice tools setup shortcut">
+<section class="voice-setup-notice" class:needs-attention={notice.phase==='failed'} aria-label={$uiText("Voice tools setup shortcut")}>
   <div class="setup-symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v11m-4-4 4 4 4-4M4 15v5h16v-5"/></svg></div>
-  <div class="setup-copy"><span class="setup-label">VOICE TOOLS · SETUP</span><h2>{notice.title}</h2><p role="status">{notice.description}</p>
+  <div class="setup-copy"><span class="setup-label">{$uiText("VOICE TOOLS · SETUP")}</span><h2>{$uiText(notice.title)}</h2><p role="status">{$uiText(notice.description)}</p>
     {#if notice.totalBytes>0&&['active','paused','failed'].includes(notice.phase)}
-      <div class="setup-numbers"><span>{notice.working?'Finishing setup…':`${notice.percent}% downloaded`}</span><span>{downloadSize(notice.downloadedBytes)} / {downloadSize(notice.totalBytes)}</span></div>
-      {#if notice.working}<progress max="100" aria-label="Voice setup preparation progress"></progress>
-      {:else}<progress max="100" value={notice.percent??0} aria-label="Voice setup download progress"></progress>{/if}
+      <div class="setup-numbers"><span>{notice.working?$uiText('Finishing setup…'):$uiText('{percent}% downloaded',{percent:notice.percent??0})}</span><span>{downloadSize(notice.downloadedBytes)} / {downloadSize(notice.totalBytes)}</span></div>
+      {#if notice.working}<progress max="100" aria-label={$uiText("Voice setup preparation progress")}></progress>
+      {:else}<progress max="100" value={notice.percent??0} aria-label={$uiText("Voice setup download progress")}></progress>{/if}
     {/if}
-    <small>Downloads start only after you review the size and approve.</small>
+    <small>{$uiText("Downloads start only after you review the size and approve.")}</small>
   </div>
-  <button onclick={onOpen}>{notice.action}<span aria-hidden="true">→</span></button>
+  <button onclick={onOpen}>{$uiText(notice.action)}<span aria-hidden="true">→</span></button>
 </section>
 
 <style>

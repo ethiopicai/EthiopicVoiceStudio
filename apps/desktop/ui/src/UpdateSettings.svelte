@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {uiText} from './interface-language.js';
  import {appUpdates,updateActionError,checkAppUpdate,saveUpdatePreferences,openAppUpdate,refreshUpdateStatus} from './app-updates';
  let saving=$state(false),manuallyChecked=$state(false);
  function date(value:number|null){return value?new Date(value*1000).toLocaleString():'Never';}
@@ -12,14 +13,14 @@
  }
  async function check(){manuallyChecked=true;await checkAppUpdate(true);}
 </script>
-<section class="card update-settings" id="app-updates" aria-label="App updates" tabindex="-1">
- <div class="heading"><div><h2>Updates</h2>{#if $appUpdates}<p>Version {$appUpdates.currentVersion} · Preview</p>{/if}</div><button class="secondary" disabled={$appUpdates?.checking||saving} onclick={$appUpdates?check:refreshUpdateStatus}>{$appUpdates?.checking?'Checking…':'Check now'}</button></div>
+<section class="card update-settings" id="app-updates" aria-label={$uiText("App updates")} tabindex="-1">
+ <div class="heading"><div><h2>{$uiText("Updates")}</h2>{#if $appUpdates}<p>{$uiText("Version")} {$appUpdates.currentVersion} {$uiText("· Preview")}</p>{/if}</div><button class="secondary" disabled={$appUpdates?.checking||saving} onclick={$appUpdates?check:refreshUpdateStatus}>{$appUpdates?.checking?$uiText('Checking…'):$uiText('Check now')}</button></div>
  {#if $appUpdates}
-  <label><input type="checkbox" checked={$appUpdates.automaticChecks} disabled={saving} onchange={event=>preference(event,'automaticChecks')}/><span>Check automatically when online<small>Once a day. You choose when to download and install.</small></span></label>
-  <label><input type="checkbox" checked={$appUpdates.usageStatistics} disabled={saving} onchange={event=>preference(event,'usageStatistics')}/><span>Share basic usage statistics<small>Send a random installation ID with update checks, along with app version and platform. Recordings and transcript text stay on your computer.</small></span></label>
-  <dl><div><dt>Last checked</dt><dd>{date($appUpdates.lastCheckedAt)}</dd></div><div><dt>Last successful check</dt><dd>{date($appUpdates.lastSuccessfulCheckAt)}</dd></div></dl>
-  {#if $appUpdates.availableUpdate}<div class="release"><strong>Version {$appUpdates.availableUpdate.version} is available</strong>{#if $appUpdates.availableUpdate.notes}<p class="notes">{$appUpdates.availableUpdate.notes}</p>{/if}<button onclick={openAppUpdate}>View update</button></div>
-  {:else if manuallyChecked&&$appUpdates.lastSuccessfulCheckAt&&!$appUpdates.error&&!$appUpdates.checking}<p role="status">No newer release is available for this computer.</p>{/if}
+  <label><input type="checkbox" checked={$appUpdates.automaticChecks} disabled={saving} onchange={event=>preference(event,'automaticChecks')}/><span>{$uiText("Check automatically when online")}<small>{$uiText("Once a day. You choose when to download and install.")}</small></span></label>
+  <label><input type="checkbox" checked={$appUpdates.usageStatistics} disabled={saving} onchange={event=>preference(event,'usageStatistics')}/><span>{$uiText("Share basic usage statistics")}<small>{$uiText("Send a random installation ID, app version, platform and which models finished setup. Recordings, transcript text and file paths are never included. Turning this off clears pending setup reports.")}</small></span></label>
+  <dl><div><dt>{$uiText("Last checked")}</dt><dd>{date($appUpdates.lastCheckedAt)}</dd></div><div><dt>{$uiText("Last successful check")}</dt><dd>{date($appUpdates.lastSuccessfulCheckAt)}</dd></div></dl>
+  {#if $appUpdates.availableUpdate}<div class="release"><strong>{$uiText("Version")} {$appUpdates.availableUpdate.version} is available</strong>{#if $appUpdates.availableUpdate.notes}<p class="notes">{$appUpdates.availableUpdate.notes}</p>{/if}<button onclick={openAppUpdate}>{$uiText("View update")}</button></div>
+  {:else if manuallyChecked&&$appUpdates.lastSuccessfulCheckAt&&!$appUpdates.error&&!$appUpdates.checking}<p role="status">{$uiText("No newer release is available for this computer.")}</p>{/if}
   {#if $appUpdates.error}<p class="error" role="status">{$appUpdates.error}</p>{/if}
  {/if}
  {#if $updateActionError}<p class="error" role="alert">{$updateActionError}</p>{/if}

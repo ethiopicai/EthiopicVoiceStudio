@@ -6,7 +6,10 @@ import math
 import os
 from pathlib import Path
 import sys
-import wave
+common = Path(__file__).resolve().parents[1] / 'common'
+if common.is_dir():
+    sys.path.insert(0, str(common))
+from pcm_wav import read_pcm_wav
 
 
 def event(stage):
@@ -28,14 +31,8 @@ def annotate_model(result, metadata):
 def read_audio(path):
     import numpy as np
     from scipy.signal import resample_poly
-    with wave.open(str(path), "rb") as wav:
-        if wav.getcomptype() != "NONE" or wav.getsampwidth() not in (1, 2, 3, 4):
-            raise ValueError("unsupported_audio")
-        channels, rate = wav.getnchannels(), wav.getframerate()
-        if not 1 <= channels <= 8 or not 8000 <= rate <= 192000:
-            raise ValueError("unsupported_audio")
-        width = wav.getsampwidth()
-        raw = wav.readframes(wav.getnframes())
+    pcm = read_pcm_wav(path)
+    channels, rate, width, raw = pcm.channels, pcm.rate, pcm.width, pcm.data
     if width == 1:
         audio = (np.frombuffer(raw, np.uint8).astype(np.float32) - 128) / 128
     elif width == 3:
@@ -50,18 +47,9 @@ def read_audio(path):
     return audio, rate
 
 
-def load_audio(path, noise=None):
-    import numpy as np
-    from scipy.signal import resample_poly
-    audio, rate = read_audio(path)
-    if noise is not None:
-        return noise.prepare(audio, rate)
-    if rate != 16000:
-        divisor = math.gcd(rate, 16000)
-        audio = resample_poly(audio, 16000 // divisor, rate // divisor).astype(np.float32)
-    if len(audio) < 400 or not np.isfinite(audio).all():
-        raise ValueError("unsupported_audio")
-    return audio
+def load_audio(path, noise=None, channel=None):
+    from recognition_audio import load_selected_audio
+    return load_selected_audio(path, noise, channel)
 
 
 def protect_offline():
@@ -78,7 +66,7 @@ def protect_offline():
     prepare_stdin()
 
 
-def run(bundle, audio_path, output, noise_config=None):
+def run(bundle, audio_path, output, noise_config=None, channel=None):
     protect_offline()
     event("Preparing recording")
     with contextlib.redirect_stdout(sys.stderr):
@@ -87,7 +75,7 @@ def run(bundle, audio_path, output, noise_config=None):
             from noise_reduction import NoiseReducer
             noise = NoiseReducer(json.loads(noise_config.read_text()))
             event("Reducing background noise")
-        audio = load_audio(audio_path, noise)
+        audio = load_audio(audio_path, noise, channel)
     event("Loading Amharic voice tools")
     with contextlib.redirect_stdout(sys.stderr):
         from provider import load_provider
@@ -99,6 +87,8 @@ def run(bundle, audio_path, output, noise_config=None):
     version = asr.version
     if result.get('model_version') != version:
         raise ValueError('model_version_mismatch')
+    from recognition_audio import selection_metadata
+    result['audio_selection'] = selection_metadata(audio_path, channel)
     annotate_model(result, metadata)
     if noise is not None:
         result['processing'] = {'noise_reduction': noise.metadata()}
@@ -122,6 +112,7 @@ if __name__ == '__main__':
     parser.add_argument('--audio', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--noise-config', type=Path)
+    parser.add_argument('--channel', type=int)
     args = parser.parse_args()
     try:
         # The managed parent keeps stdin open. Bootstrap private DLLs before
@@ -138,13 +129,13 @@ if __name__ == '__main__':
                 finally:
                     os._exit(1)
             threading.Thread(target=watch_parent, daemon=True).start()
-        run(args.bundle, args.audio, args.output, args.noise_config)
+        run(args.bundle, args.audio, args.output, args.noise_config, args.channel)
     except Exception as exc:
         if os.environ.get('ETHIOPIC_ASR_DEVELOPER_DIAGNOSTICS') == '1':
             import traceback
             traceback.print_exc(file=sys.stderr)
         # Do not disclose content, filesystem paths, or tracebacks to the UI/logs.
         code = ('out_of_memory' if isinstance(exc, MemoryError) or 'out of memory' in str(exc).lower()
-                else str(exc) if str(exc) in {'gpu_unavailable', 'gpu_precision_unsupported'} else 'worker_failed')
+                else str(exc) if str(exc) in {'gpu_unavailable', 'gpu_precision_unsupported', 'invalid_pcm_wav'} else 'worker_failed')
         print(json.dumps({'protocol': 1, 'error': code}), flush=True)
         sys.exit(1)

@@ -1,9 +1,10 @@
 <script lang="ts">
+  import {uiText} from './interface-language.js';
   import type {Snippet} from 'svelte';
   import type {HTMLButtonAttributes} from 'svelte/elements';
   let {name,detail,avatar,selected=false,onSelect,checked=false,onChecked,selectionLabel,disabled=false,class:className='',...attributes}:{name:string;detail:string;avatar?:Snippet;selected?:boolean;onSelect:()=>void;checked?:boolean;onChecked?:(checked:boolean)=>void;selectionLabel?:string}&Omit<HTMLButtonAttributes,'name'|'onclick'>=$props();
 </script>
-<div class="history-entry-row">{#if onChecked}<input type="checkbox" aria-label={selectionLabel??`Select ${name}`} {checked} {disabled} onchange={event=>onChecked?.(event.currentTarget.checked)}/>{/if}<button {...attributes} {disabled} class={`secondary history-entry ${className}`} class:selected class:with-avatar={!!avatar} aria-current={selected?'true':undefined} onclick={onSelect}>{#if avatar}{@render avatar()}<span class="history-copy"><strong>{name}</strong><small>{detail}</small></span>{:else}<strong>{name}</strong><small>{detail}</small>{/if}</button></div>
+<div class="history-entry-row">{#if onChecked}<input type="checkbox" aria-label={selectionLabel??$uiText('Select {name}',{name})} {checked} {disabled} onchange={event=>onChecked?.(event.currentTarget.checked)}/>{/if}<button {...attributes} {disabled} class={`secondary history-entry ${className}`} class:selected class:with-avatar={!!avatar} aria-current={selected?'true':undefined} onclick={onSelect}>{#if avatar}{@render avatar()}<span class="history-copy"><strong>{name}</strong><small>{$uiText(detail)}</small></span>{:else}<strong>{name}</strong><small>{$uiText(detail)}</small>{/if}</button></div>
 <style>
   .history-entry.with-avatar{flex-direction:row;align-items:center;gap:9px}.history-copy{min-width:0}.history-copy strong,.history-copy small{display:block}.history-copy small{margin-top:5px}
 

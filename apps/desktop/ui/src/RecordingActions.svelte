@@ -1,16 +1,21 @@
 <script lang="ts">
+  import {uiText} from './interface-language.js';
   import {invoke} from '@tauri-apps/api/core';
   import {recordingTargets,requestRecordingTransfer,writeRecordingDrag,finishRecordingDrag} from './recording-transfer.js';
   let {source,label='recording',owner='',disabled=false,copyPath=false}:{source:import('./recording-transfer.js').RecordingInput;label?:string;owner?:string;disabled?:boolean;copyPath?:boolean}=$props();
   let menu=$state<HTMLDetailsElement>(),error=$state(''),notice=$state('');
   $effect(()=>{if(disabled&&menu)menu.open=false;});
+  function closeMenu(restoreFocus=false){if(!menu?.open)return;menu.open=false;if(restoreFocus)menu.querySelector('summary')?.focus();}
+  function outsideInteraction(event:Event){if(menu?.open&&!event.composedPath().includes(menu))closeMenu();}
+  function menuKey(event:KeyboardEvent){if(menu?.open&&event.key==='Escape'){event.preventDefault();event.stopPropagation();closeMenu(true);}}
   function send(target:string){if(disabled)return;if(menu)menu.open=false;requestRecordingTransfer(target as import('./recording-transfer.js').RecordingTarget,source);}
   async function copy(){error='';notice='';try{if(navigator.platform.toLowerCase().includes('mac'))await invoke('copy_recording_transfer_path',{input:source});else{const path=await invoke<string>('get_recording_transfer_path',{input:source});await navigator.clipboard.writeText(path);}notice='WAV path copied';setTimeout(()=>notice='',3500);}catch{error='This WAV path could not be copied. Save the recording in a project first.';}}
 </script>
+<svelte:document onpointerdowncapture={outsideInteraction} onfocusincapture={outsideInteraction} onkeydown={menuKey}/>
 <div class="recording-actions" aria-label={`Transfer ${label}`}>
   <button class="secondary recording-drag" draggable={!disabled} ondragstart={event=>{if(disabled){event.preventDefault();return;}writeRecordingDrag(event,source);}} ondragend={finishRecordingDrag} disabled={disabled} title="Drag recording onto a voice tool in the left menu" aria-label={`Drag ${label} to another voice tool`}>⠿</button>
-  <details bind:this={menu}><summary aria-label={`Send ${label} to another tool`} aria-disabled={disabled} tabindex={disabled?-1:0} onclick={event=>{if(disabled)event.preventDefault();}}>Send to <span aria-hidden="true">⌄</span></summary><div class="send-options">{#each recordingTargets.filter(item=>item.id!==owner) as target}<button disabled={disabled} onclick={()=>send(target.id)}>{target.label}</button>{/each}</div></details>
-  {#if copyPath&&source.kind!=='file'}<button class="secondary" disabled={disabled} onclick={copy}>Copy WAV path</button>{/if}
+  <details bind:this={menu}><summary aria-label={`Send ${label} to another tool`} aria-disabled={disabled} tabindex={disabled?-1:0} onclick={event=>{if(disabled)event.preventDefault();}}>{$uiText("Send to")} <span aria-hidden="true">⌄</span></summary><div class="send-options">{#each recordingTargets.filter(item=>item.id!==owner) as target}<button disabled={disabled} onclick={()=>send(target.id)}>{$uiText(target.label)}</button>{/each}</div></details>
+  {#if copyPath&&source.kind!=='file'}<button class="secondary" disabled={disabled} onclick={copy}>{$uiText("Copy WAV path")}</button>{/if}
   {#if notice}<span role="status">{notice}</span>{/if}{#if error}<span role="alert">{error}</span>{/if}
 </div>
 <style>

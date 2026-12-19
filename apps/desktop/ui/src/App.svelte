@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {uiText} from './interface-language.js';
   import { onMount, tick } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   import {listen} from '@tauri-apps/api/event';
@@ -24,7 +25,7 @@
   onMount(initializeAppUpdates);
   async function openUpdateSettings(){workspace='setup';await tick();const section=document.getElementById('app-updates');section?.scrollIntoView({block:'start'});section?.focus({preventScroll:true});}
   import {readRecordingDrop,canDropRecording,requestRecordingTransfer} from './recording-transfer.js';
-  import {initializePreferences} from './preferences.js';
+  import {initializePreferences,preferences,savePreferences} from './preferences.js';
   import {refreshRecordingTitles} from './recording-titles.js';
   onMount(()=>{if('__TAURI_INTERNALS__' in window)void refreshRecordingTitles();});
   const releasePreferences=initializePreferences();
@@ -78,7 +79,12 @@
   let referenceMedia=$state<import('./recording-transfer.js').RecordingContext|null>(null);
   let referenceTranscript=$state('');
   let error = $state('');
-  let amharic = $state(false);
+  let languageError = $state('');
+  function switchLanguage(){
+    languageError='';
+    try{savePreferences({language:$preferences.language==='en'?'am':'en'});}
+    catch{languageError='Could not save the interface language. Try again.';}
+  }
   let desktop = $state('__TAURI_INTERNALS__' in window);
   onMount(() => {
     desktop = '__TAURI_INTERNALS__' in window;
@@ -105,48 +111,49 @@
 <SetupIntroduction onReview={openDownloadSetup} onFirstRun={()=>{if(!startupNavigationCancelled&&workspace==='home')void openDownloadSetup();}} onLater={()=>{launchChecked=true;workspace='home';}}/>
 
 <div class="app-shell" class:menu-collapsed={menuCollapsed}>
-  <aside class="navigation-panel" aria-label="Studio navigation">
+  <aside class="navigation-panel" aria-label={$uiText("Studio navigation")}>
     <div class="navigation-header">
-      <a class="brand" href="#welcome" onclick={() => workspace = 'home'}><img class="brand-logo" src="/ethiopic-ai-logo.png" alt=""/><span>Ethiopic<span class="gold">AI</span><small>VOICE STUDIO</small></span></a>
-      <button class="menu-toggle secondary" aria-label={menuCollapsed ? 'Expand navigation' : 'Collapse navigation'} aria-expanded={!menuCollapsed} aria-controls="studio-navigation" title={menuCollapsed ? 'Expand navigation' : 'Collapse navigation'} onclick={() => menuCollapsed = !menuCollapsed}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3V4Zm5 0v16m5-12 4 4-4 4"/></svg></button>
+      <a class="brand" href="#welcome" onclick={() => workspace = 'home'}><img class="brand-logo" src="/ethiopic-ai-logo.png" alt=""/><span>Ethiopic<span class="gold">AI</span><small>{$uiText("VOICE STUDIO")}</small></span></a>
+      <button class="menu-toggle secondary" aria-label={menuCollapsed ? $uiText('Expand navigation') : $uiText('Collapse navigation')} aria-expanded={!menuCollapsed} aria-controls="studio-navigation" title={menuCollapsed ? $uiText('Expand navigation') : $uiText('Collapse navigation')} onclick={() => menuCollapsed = !menuCollapsed}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3V4Zm5 0v16m5-12 4 4-4 4"/></svg></button>
     </div>
-    <nav id="studio-navigation" aria-label="Workspaces"><p class="nav-label">YOUR STUDIO</p>
-      <button class="nav-item" title="Home" aria-label="Home" class:selected={workspace === 'home'} aria-current={workspace === 'home' ? 'page' : undefined} onclick={() => workspace = 'home'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v11h-6v-7H9v7H3V10Z"/></svg><span>Home</span></button>
-      <button class="nav-item voice-group" class:group-active={['tts', 'infilling', 'cleanup'].includes(workspace)} aria-expanded={voiceOpen} aria-controls="voice-tools" title="Voice" aria-label="Voice" ondragover={event=>{if(canDropRecording(event.dataTransfer)){event.preventDefault();voiceOpen=true;menuCollapsed=false;}}} onclick={() => { if (menuCollapsed) { menuCollapsed = false; voiceOpen = true; } else { voiceOpen = !voiceOpen; } }}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4m4-8v12m4-15v18m4-15v12m4-8v4"/></svg><span>Voice</span><span class="nav-chevron" aria-hidden="true">{voiceOpen ? '⌄' : '›'}</span>
+    <nav id="studio-navigation" aria-label={$uiText("Workspaces")}><p class="nav-label">{$uiText("YOUR STUDIO")}</p>
+      <button class="nav-item" title={$uiText("Home")} aria-label={$uiText("Home")} class:selected={workspace === 'home'} aria-current={workspace === 'home' ? 'page' : undefined} onclick={() => workspace = 'home'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v11h-6v-7H9v7H3V10Z"/></svg><span>{$uiText("Home")}</span></button>
+      <button class="nav-item voice-group" class:group-active={['tts', 'infilling', 'cleanup'].includes(workspace)} aria-expanded={voiceOpen} aria-controls="voice-tools" title={$uiText("Voice")} aria-label={$uiText("Voice")} ondragover={event=>{if(canDropRecording(event.dataTransfer)){event.preventDefault();voiceOpen=true;menuCollapsed=false;}}} onclick={() => { if (menuCollapsed) { menuCollapsed = false; voiceOpen = true; } else { voiceOpen = !voiceOpen; } }}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4m4-8v12m4-15v18m4-15v12m4-8v4"/></svg><span>{$uiText("Voice")}</span><span class="nav-chevron" aria-hidden="true">{voiceOpen ? '⌄' : '›'}</span>
       </button>
       <div id="voice-tools" class="voice-submenu" hidden={!voiceOpen}>
         {#each ['tts', 'infilling', 'cleanup'] as voiceId}
           {@const tool = tools.find(item => item.id === voiceId)!}
-          <button class="nav-item" title={tool.label} aria-label={tool.label} class:selected={workspace === tool.id} aria-current={workspace === tool.id ? 'page' : undefined} class:transfer-target={transferTarget===tool.id} ondragover={event=>recordingOver(event,tool.id)} ondragleave={()=>transferTarget=''} ondrop={event=>recordingDrop(event,tool.id)} onclick={() => workspace = tool.id}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={tool.path}/></svg><span>{tool.label}</span><small class="tool-availability">{tool.id==='cleanup'||tool.id==='infilling'?'Experimental':'Preview'}</small>
+          <button class="nav-item" title={$uiText(tool.label)} aria-label={$uiText(tool.label)} class:selected={workspace === tool.id} aria-current={workspace === tool.id ? 'page' : undefined} class:transfer-target={transferTarget===tool.id} ondragover={event=>recordingOver(event,tool.id)} ondragleave={()=>transferTarget=''} ondrop={event=>recordingDrop(event,tool.id)} onclick={() => workspace = tool.id}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={tool.path}/></svg><span>{$uiText(tool.label)}</span><small class="tool-availability">{tool.id==='cleanup'||tool.id==='infilling'?$uiText('Experimental'):$uiText('Preview')}</small>
           </button>
         {/each}
       </div>
       {#each tools.filter(tool => tool.id === 'transcription' || tool.id === 'dictation') as tool}
-        <button class="nav-item" title={tool.label} aria-label={tool.label} class:selected={workspace === tool.id} aria-current={workspace === tool.id ? 'page' : undefined} class:transfer-target={transferTarget===tool.id} ondragover={event=>recordingOver(event,tool.id)} ondragleave={()=>transferTarget=''} ondrop={event=>recordingDrop(event,tool.id)} onclick={() => workspace = tool.id}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={tool.path}/></svg><span>{tool.label}</span><span class="nav-chevron" aria-hidden="true">›</span>
+        <button class="nav-item" title={$uiText(tool.label)} aria-label={$uiText(tool.label)} class:selected={workspace === tool.id} aria-current={workspace === tool.id ? 'page' : undefined} class:transfer-target={transferTarget===tool.id} ondragover={event=>recordingOver(event,tool.id)} ondragleave={()=>transferTarget=''} ondrop={event=>recordingDrop(event,tool.id)} onclick={() => workspace = tool.id}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={tool.path}/></svg><span>{$uiText(tool.label)}</span><span class="nav-chevron" aria-hidden="true">›</span>
         </button>
       {/each}
       <div class="nav-divider"></div>
-      <button class="nav-item" title="Projects" aria-label="Projects" class:selected={workspace === 'projects'} aria-current={workspace === 'projects' ? 'page' : undefined} onclick={() => workspace = 'projects'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v12H3V6Z"/></svg><span>Projects</span><small class="tool-availability">Upcoming</small></button>
+      <button class="nav-item" title={$uiText("Projects")} aria-label={$uiText("Projects")} class:selected={workspace === 'projects'} aria-current={workspace === 'projects' ? 'page' : undefined} onclick={() => workspace = 'projects'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v12H3V6Z"/></svg><span>{$uiText("Projects")}</span><small class="tool-availability">{$uiText("Upcoming")}</small></button>
     </nav>
     <div class="studio-footer">
     <SidebarUpdates onDetails={openUpdateSettings}/>
     <div class="studio-status-bar">
-      <button class="studio-settings" aria-label="Settings" title="Settings" class:selected={workspace==='setup'} onclick={()=>{deviceStatusOpen=false;workspace='setup';}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 3-.6 2.1-2 .9-2-.5-2 3.4 1.5 1.6v2.3l-1.5 1.6 2 3.4 2-.5 2 .9L9 21h4l.6-2.1 2-.9 2 .5 2-3.4-1.5-1.6v-2.3l1.5-1.6-2-3.4-2 .5-2-.9L13 3H9Z"/><circle cx="11" cy="12" r="3"/></svg></button>
-      <button class="device-status" aria-label="Local device status" title={asrStatus?.state==='ready'?'Local device · Amharic transcription ready':'Local device · Check voice tools'} aria-expanded={deviceStatusOpen} aria-controls="local-device-status" onclick={()=>deviceStatusOpen=!deviceStatusOpen}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6V6Zm3 3h6v6H9V9ZM9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4"/></svg><span class="device-status-label">Local device</span><span class="device-ready-dot" class:ready={asrStatus?.state==='ready'} aria-hidden="true"></span><span class="device-status-chevron" aria-hidden="true">{deviceStatusOpen?'⌃':'⌄'}</span></button>
-      {#if deviceStatusOpen}<section class="device-status-panel" id="local-device-status" aria-label="Local device details"><div class="device-panel-heading"><strong>On this computer</strong><button aria-label="Close device status" onclick={()=>deviceStatusOpen=false}>×</button></div><dl><div><dt>Processing</dt><dd>On this computer</dd></div><div><dt>Amharic transcription</dt><dd>{asrStatus?.state==='ready'?'Ready':asrStatus===null?'Checking…':'Needs setup'}</dd></div>{#if asrStatus?.modelVersion}<div><dt>ASR model</dt><dd>{asrStatus.modelVersion}</dd></div>{/if}{#if summary?.totalMemoryBytes}<div><dt>Memory</dt><dd>{(summary.totalMemoryBytes/1024**3).toFixed(1)} GB</dd></div>{/if}</dl><button class="device-tools-link" onclick={()=>{deviceStatusOpen=false;workspace='setup';}}>Voice tools &amp; downloads</button></section>{/if}
+      <button class="studio-settings" aria-label={$uiText("Settings")} title={$uiText("Settings")} class:selected={workspace==='setup'} onclick={()=>{deviceStatusOpen=false;workspace='setup';}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 3-.6 2.1-2 .9-2-.5-2 3.4 1.5 1.6v2.3l-1.5 1.6 2 3.4 2-.5 2 .9L9 21h4l.6-2.1 2-.9 2 .5 2-3.4-1.5-1.6v-2.3l1.5-1.6-2-3.4-2 .5-2-.9L13 3H9Z"/><circle cx="11" cy="12" r="3"/></svg></button>
+      <button class="device-status" aria-label={$uiText("Local device status")} title={asrStatus?.state==='ready'?'Local device · Amharic transcription ready':'Local device · Check voice tools'} aria-expanded={deviceStatusOpen} aria-controls="local-device-status" onclick={()=>deviceStatusOpen=!deviceStatusOpen}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6V6Zm3 3h6v6H9V9ZM9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4"/></svg><span class="device-status-label">{$uiText("Local device")}</span><span class="device-ready-dot" class:ready={asrStatus?.state==='ready'} aria-hidden="true"></span><span class="device-status-chevron" aria-hidden="true">{deviceStatusOpen?'⌃':'⌄'}</span></button>
+      {#if deviceStatusOpen}<section class="device-status-panel" id="local-device-status" aria-label={$uiText("Local device details")}><div class="device-panel-heading"><strong>{$uiText("On this computer")}</strong><button aria-label={$uiText("Close device status")} onclick={()=>deviceStatusOpen=false}>×</button></div><dl><div><dt>{$uiText("Processing")}</dt><dd>{$uiText("On this computer")}</dd></div><div><dt>{$uiText("Amharic transcription")}</dt><dd>{asrStatus?.state==='ready'?$uiText('Ready'):asrStatus===null?$uiText('Checking…'):$uiText('Needs setup')}</dd></div>{#if asrStatus?.modelVersion}<div><dt>{$uiText("ASR model")}</dt><dd>{asrStatus.modelVersion}</dd></div>{/if}{#if summary?.totalMemoryBytes}<div><dt>{$uiText("Memory")}</dt><dd>{(summary.totalMemoryBytes/1024**3).toFixed(1)} GB</dd></div>{/if}</dl><button class="device-tools-link" onclick={()=>{deviceStatusOpen=false;workspace='setup';}}>{$uiText("Voice tools & downloads")}</button></section>{/if}
     </div>
     </div>
   </aside>
   <main id="welcome" class:transcription-page={workspace === 'infilling' || workspace === 'dictation' || workspace === 'cleanup' || workspace === 'home' || workspace === 'transcription' || workspace === 'tts'}>
-    <header class="workspace-header"><span class="badge">{workspace === 'home' ? 'Home' : workspace === 'setup' ? 'Settings' : current?.label ?? 'VOICE STUDIO'}</span><div style="display:flex;align-items:center;gap:12px">{#if workspace==='dictation'}<button class="icon-button secondary" aria-label="Recording settings" aria-expanded={dictationSettingsOpen} aria-controls="dictation-recording-settings" onclick={()=>dictationSettingsOpen=!dictationSettingsOpen}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m9 3-.6 2.1-2 .9-2-.5-2 3.4 1.5 1.6v2.3l-1.5 1.6 2 3.4 2-.5 2 .9L9 21h4l.6-2.1 2-.9 2 .5 2-3.4-1.5-1.6v-2.3l1.5-1.6-2-3.4-2 .5-2-.9L13 3H9Z"/><circle cx="11" cy="12" r="3"/></svg></button>{/if}<button class="language secondary" onclick={() => amharic = !amharic} aria-label="Switch interface language">{amharic ? 'English' : 'አማርኛ'}</button></div></header>
+    <header class="workspace-header"><span class="badge">{$uiText(workspace==='home'?'Home':workspace==='setup'?'Settings':current?.label??'VOICE STUDIO')}</span><div style="display:flex;align-items:center;gap:12px">{#if workspace==='dictation'}<button class="icon-button secondary" aria-label={$uiText("Recording settings")} aria-expanded={dictationSettingsOpen} aria-controls="dictation-recording-settings" onclick={()=>dictationSettingsOpen=!dictationSettingsOpen}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m9 3-.6 2.1-2 .9-2-.5-2 3.4 1.5 1.6v2.3l-1.5 1.6 2 3.4 2-.5 2 .9L9 21h4l.6-2.1 2-.9 2 .5 2-3.4-1.5-1.6v-2.3l1.5-1.6-2-3.4-2 .5-2-.9L13 3H9Z"/><circle cx="11" cy="12" r="3"/></svg></button>{/if}<button class="language secondary" onclick={switchLanguage} aria-label={$uiText("Switch interface language")}>{$preferences.language==='am' ? 'English' : 'አማርኛ'}</button></div></header>
     {#if workspace!=='home'}<UpdateNotice onSettings={openUpdateSettings}/>{/if}
     {#if workspace !== 'infilling' && workspace !== 'dictation' && workspace !== 'cleanup' && workspace !== 'home' && workspace !== 'transcription' && workspace !== 'tts'}
-    <section class="intro"><span class="eyebrow">AMHARIC · LOCAL WORKSPACE</span><h1>{current?.label ?? (workspace === 'projects' ? 'Your projects' : 'Settings')}</h1><p>{current?.description ?? (workspace === 'projects' ? 'Your saved work will live here, ready to pick up again.' : 'Prepare this computer for your voice tools.')}</p></section>
+    <section class="intro"><span class="eyebrow">{$uiText("AMHARIC · LOCAL WORKSPACE")}</span><h1>{$uiText(current?.label??(workspace==='projects'?'Your voice projects':'Settings'))}</h1><p>{$uiText(current?.description??(workspace==='projects'?'Your saved work will live here, ready to pick up again.':'Prepare this computer for your voice tools.'))}</p></section>
     {/if}
-    {#if !desktop && workspace !== 'dictation' && workspace !== 'cleanup' && workspace !== 'home' && workspace !== 'transcription'}<div class="notice" role="status">Browser preview: open the desktop app to prepare your computer and use local voice tools.</div>{/if}
+    {#if !desktop && workspace !== 'dictation' && workspace !== 'cleanup' && workspace !== 'home' && workspace !== 'transcription'}<div class="notice" role="status">{$uiText("Browser preview: open the desktop app to prepare your computer and use local voice tools.")}</div>{/if}
+    {#if languageError}<p class="notice" role="alert">{$uiText(languageError)}</p>{/if}
     {#if transferError}<p class="notice" role="alert">{transferError}</p>{/if}
     <div class="workspace-content">
       {#if workspace === 'home'}
@@ -160,21 +167,21 @@
       {:else if workspace === 'transcription'}
       <Transcription bind:historyOpen onSetup={openDownloadSetup}/>
       {:else if workspace === 'dictation'}
-      <Dictation bind:historyOpen bind:settingsOpen={dictationSettingsOpen} onSetup={openDownloadSetup}/>
+      <Dictation bind:historyOpen bind:settingsOpen={dictationSettingsOpen} onSetup={openDownloadSetup} platform={summary?.os}/>
       {:else if workspace === 'projects'}
-      <section class="card empty-state"><div class="empty-symbol" aria-hidden="true">▱</div><h2>Your voice projects</h2><p>Saved voice editing projects and their edit history are available in Voice Editing.</p><button onclick={() => workspace = 'infilling'}>Open voice editing projects</button></section>
+      <section class="card empty-state"><div class="empty-symbol" aria-hidden="true">▱</div><h2>{$uiText("Your voice projects")}</h2><p>{$uiText("Saved voice editing projects and their edit history are available in Voice Editing.")}</p><button onclick={() => workspace = 'infilling'}>{$uiText("Open voice editing projects")}</button></section>
       {:else if workspace !== 'setup'}
-      <section class="card empty-state"><div class="empty-symbol" aria-hidden="true">≋</div><h2>{current?.label}</h2><p>Audio selection and replacement speech will be added in a later increment.</p><span class="pill">Workspace preview · Processing unavailable</span><button class="secondary" onclick={() => workspace = 'setup'}>View setup</button></section>
+      <section class="card empty-state"><div class="empty-symbol" aria-hidden="true">≋</div><h2>{current?.label}</h2><p>Audio selection and replacement speech will be added in a later increment.</p><span class="pill">Workspace preview · Processing unavailable</span><button class="secondary" onclick={() => workspace = 'setup'}>{$uiText("View setup")}</button></section>
       {:else}
       <ResourceSetup installed={!setupNotice.visible} prominent={setupNotice.visible} onReady={()=>void checkAsr()}/>
       <HardwareSetup/>
-      <GeneralSettings/>
+      <GeneralSettings platform={summary?.os}/>
       <UpdateSettings/>
       <ModelSettings/>
       <ModelLicenses/>
-      <section class="card computer"><div class="section-heading"><span class="step">02</span><div><h2>{amharic ? 'የእርስዎ ኮምፒውተር' : 'A quick look inside'}</h2><p>Your computer</p></div></div><dl><div><dt>System</dt><dd>{summary?.os ?? 'Not detected yet'}</dd></div><div><dt>Processor</dt><dd>{summary?.arch ?? 'Unknown'}</dd></div><div><dt>CPU threads</dt><dd>{summary?.logicalCpus ?? 'Unknown'}</dd></div><div><dt>Memory</dt><dd>{summary?.totalMemoryBytes ? `${(summary.totalMemoryBytes / 1024 ** 3).toFixed(1)} GB` : 'Not measured'}</dd></div></dl><p class="hint">Voice setup supports Apple Silicon Macs with macOS 14 or later and 64-bit Windows 10 or later. Recognition uses compatible local CPU or GPU tools. Studio attempts model loading without a fixed RAM cutoff; performance depends on the available memory.</p></section>
+      <section class="card computer"><div class="section-heading"><span class="step">02</span><div><h2>{$uiText('A quick look inside')}</h2><p>{$uiText("Your computer")}</p></div></div><dl><div><dt>{$uiText("System")}</dt><dd>{summary?.os ?? $uiText('Not detected yet')}</dd></div><div><dt>{$uiText("Processor")}</dt><dd>{summary?.arch ?? $uiText('Unknown')}</dd></div><div><dt>{$uiText("CPU threads")}</dt><dd>{summary?.logicalCpus ?? $uiText('Unknown')}</dd></div><div><dt>{$uiText("Memory")}</dt><dd>{summary?.totalMemoryBytes ? `${(summary.totalMemoryBytes / 1024 ** 3).toFixed(1)} GB` : $uiText('Not measured')}</dd></div></dl><p class="hint">Voice setup supports Apple Silicon Macs with macOS 14 or later and 64-bit Windows 10 or later. Recognition uses compatible local CPU or GPU tools. Studio attempts model loading without a fixed RAM cutoff; performance depends on the available memory.</p></section>
       {/if}
-    </div>{#if workspace !== 'infilling' && workspace !== 'dictation' && workspace !== 'cleanup' && workspace !== 'home' && workspace !== 'transcription' && workspace !== 'tts'}<footer><span>Amharic voice tools, on your computer.</span><span>v0 preview · Upcoming voice workspace drafts are not saved</span></footer>{/if}
+    </div>{#if workspace !== 'infilling' && workspace !== 'dictation' && workspace !== 'cleanup' && workspace !== 'home' && workspace !== 'transcription' && workspace !== 'tts'}<footer><span>{$uiText("Amharic voice tools, on your computer.")}</span><span>v0 preview · Upcoming voice workspace drafts are not saved</span></footer>{/if}
   </main>
 
 </div>

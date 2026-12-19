@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {uiText} from './interface-language.js';
   import {reviewDownload} from './download-review.js';
   import { onMount, tick } from 'svelte';
   import {invoke} from '@tauri-apps/api/core';
@@ -189,30 +190,30 @@
   function dropRecording(event:DragEvent){if(event.target instanceof Element&&event.target.closest('textarea,input')&&!Array.from(event.dataTransfer?.types??[]).some(type=>type==='application/x-ethiopic-studio-recording'||type==='Files'))return;event.preventDefault();event.stopPropagation();if(locked)return;try{requestRecordingTransfer('tts',readRecordingDrop(event.dataTransfer));}catch(cause){inputError=cause instanceof Error?cause.message:'Drop a recording card or audio file.';}}
 </script>
 
-<section class="voice-tool-layout" aria-label="Text to Speech editor" ondragover={event=>event.preventDefault()} ondrop={dropRecording}>
-  <HistoryPane id="voice-history" label="Voice history" storageKey="ethiopic.voice">
+<section class="voice-tool-layout" aria-label={$uiText("Text to Speech editor")} ondragover={event=>event.preventDefault()} ondrop={dropRecording}>
+  <HistoryPane id="voice-history" label={$uiText("Voice history")} storageKey="ethiopic.voice">
     {#snippet controls()}
-      <div class="voice-history-tools"><span>{historyEntries.length} generated</span><button class="secondary" aria-label="Refresh voice history" disabled={locked||historyLoading} onclick={refreshHistory}>{historyLoading?'Loading…':'Refresh'}</button></div>
+      <div class="voice-history-tools"><span>{historyEntries.length} {$uiText("generated")}</span><button class="secondary" aria-label={$uiText("Refresh voice history")} disabled={locked||historyLoading} onclick={refreshHistory}>{historyLoading?$uiText('Loading…'):$uiText('Refresh')}</button></div>
       <HistorySelection entries={historyEntries} description="This removes the selected generated speech cards, their audio versions and related metadata. Saved reference voices, original files and exported copies stay unchanged." bind:selected={historySelected} bind:busy={deleteBusy} disabled={generating||preparing||saving||opening||trimBusy||!!voiceTools?.busy} onDelete={deleteHistory}/>
       {#if historyError}<p class="voice-history-error" role="alert">{historyError}</p>{/if}
     {/snippet}
     {#snippet history()}
-      {#if historyLoading&&!historyEntries.length}<p class="voice-history-empty" role="status">Loading recordings…</p>{:else if !historyEntries.length}<p class="voice-history-empty">No generated speech yet.</p>{/if}
+      {#if historyLoading&&!historyEntries.length}<p class="voice-history-empty" role="status">{$uiText("Loading recordings…")}</p>{:else if !historyEntries.length}<p class="voice-history-empty">{$uiText("No generated speech yet.")}</p>{/if}
       <div class="voice-history-list">
 
         {#each generations as item (item.id)}<HistoryEntry name={takeTitle(item)} detail="Generated speech" selected={synthesisProject===item.id} disabled={locked} checked={historySelected.includes(recordingSelectionKey('voice-project',item.id))} onChecked={checked=>historySelected=toggleRecordingSelection(historySelected,'voice-project',item.id,checked)} selectionLabel={`Select generated speech: ${takeTitle(item)}`} aria-label={`Open generated speech: ${takeTitle(item)}`} data-generation-id={item.id} onSelect={()=>openGeneration(item)}/>{/each}
       </div>
     {/snippet}
     <div class="voice-workspace task-panel" data-card-scroller>
-      <input class="visually-hidden" type="file" accept=".wav,.mp3,.flac,.ogg,.m4a" bind:this={fileInput} disabled={locked} onchange={chooseReference} aria-label="Choose reference audio"/>
-      <section class="reference-panel" aria-label="Reference voices">
+      <input class="visually-hidden" type="file" accept=".wav,.mp3,.flac,.ogg,.m4a" bind:this={fileInput} disabled={locked} onchange={chooseReference} aria-label={$uiText("Choose reference audio")}/>
+      <section class="reference-panel" aria-label={$uiText("Reference voices")}>
       <details class="reference-library" id="voice-library" bind:open={voicesOpen} ontoggle={()=>{if(!voicesOpen)stopReference();}}>
-        <summary><span class="library-heading"><span class="library-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 9v6m4-10v14m4-16v18m4-14v10m4-8v6"/></svg></span><span><strong>Reference voices</strong><small>Import, trim and save a voice for your scripts.</small></span></span><span class="library-count">{profiles.length} saved <span aria-hidden="true">{voicesOpen?'−':'+'}</span></span></summary>
+        <summary><span class="library-heading"><span class="library-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 9v6m4-10v14m4-16v18m4-14v10m4-8v6"/></svg></span><span><strong>{$uiText("Reference voices")}</strong><small>{$uiText("Import, trim and save a voice for your scripts.")}</small></span></span><span class="library-count">{profiles.length} {$uiText("saved")} <span aria-hidden="true">{voicesOpen?'−':'+'}</span></span></summary>
         <div class="library-content">
-          <div class="library-toolbar"><p>{activeReference?`Selected: ${selectedProfile?.name??activeReference.name}`:'Use the default voice or add a recording of your own.'}</p><div class="library-actions"><button class="secondary" disabled={locked||profilesLoading} onclick={refreshProfiles}>{profilesLoading?'Loading…':'Refresh voices'}</button><button class="secondary" disabled={locked} onclick={showScript}>Back to script</button><button class="secondary" disabled={locked} onclick={()=>fileInput?.click()}>Import reference audio</button></div></div>
+          <div class="library-toolbar"><p>{activeReference?`Selected: ${selectedProfile?.name??activeReference.name}`:$uiText('Use the default voice or add a recording of your own.')}</p><div class="library-actions"><button class="secondary" disabled={locked||profilesLoading} onclick={refreshProfiles}>{profilesLoading?$uiText('Loading…'):$uiText('Refresh voices')}</button><button class="secondary" disabled={locked} onclick={showScript}>{$uiText("Back to script")}</button><button class="secondary" disabled={locked} onclick={()=>fileInput?.click()}>{$uiText("Import reference audio")}</button></div></div>
           {#if profileError}<p class="voice-history-error" role="alert">{profileError}</p>{/if}
-          <HistorySelection entries={profileEntries} bind:selected={profileSelected} bind:busy={deleteBusy} label="Reference voice selection" selectAllLabel="Select all voice profiles" deleteLabel="Delete selected profiles" singular="voice profile" plural="voice profiles" description="This removes the selected saved reference voices and their app-owned audio and profile images. Generated speech versions, original files and exported copies stay unchanged." disabled={generating||preparing||saving||opening||trimBusy||!!voiceTools?.busy} onDelete={deleteHistory}/>
-          <p class="hint">Preview voices are for noncommercial use. <a href="/reference-voices/preview-v2/LICENSES.txt" target="_blank" rel="noreferrer">Voice pack licenses</a>. Portraits are fictional.</p>
+          <HistorySelection entries={profileEntries} bind:selected={profileSelected} bind:busy={deleteBusy} label={$uiText("Reference voice selection")} selectAllLabel="Select all voice profiles" deleteLabel="Delete selected profiles" singular="voice profile" plural="voice profiles" description="This removes the selected saved reference voices and their app-owned audio and profile images. Generated speech versions, original files and exported copies stay unchanged." disabled={generating||preparing||saving||opening||trimBusy||!!voiceTools?.busy} onDelete={deleteHistory}/>
+          <p class="hint">{$uiText("Preview voices are for noncommercial use.")} <a href="/reference-voices/preview-v2/LICENSES.txt" target="_blank" rel="noreferrer">{$uiText("Voice pack licenses")}</a>. Portraits are fictional.</p>
           <RecordingInput target="tts" onReceive={receiveRecording} disabled={locked}/>
           {#if !selectedProfile&&style==='reference'}{@render referenceBody()}{/if}
           {#if profileNotice}<p class="hint" role="status">{profileNotice}</p>{/if}
@@ -220,66 +221,66 @@
             {#each profiles as profile (profile.id)}
               <WorkspaceCard id={workspaceCardId('voice-profile',profile.id)} name={profile.name} rename={{kind:'voice-profile',id:profile.id,maxLength:80,onSave:title=>renameVoice(profile,title)}} detail={profile.preset?'Noncommercial preview voice':'Saved voice profile'} expanded={selectedProfile?.id===profile.id&&!profileCollapsed} disabled={locked} checked={profileSelected.includes(recordingSelectionKey('voice-profile',profile.id))} onChecked={checked=>profileSelected=toggleRecordingSelection(profileSelected,'voice-profile',profile.id,checked)} onOpen={()=>toggleProfile(profile.id)}>
                 {#snippet leading()}<VoiceProfileAvatar name={profile.name} image={profile.image} disabled={locked} onSave={image=>changeProfileImage(profile.id,image)}/>{/snippet}
-                {#snippet summary()}<p class="card-transcript" lang="am">{profile.referenceText||profile.sourceMedia?.text||'Open this card to hear the reference voice.'}</p>{/snippet}
+                {#snippet summary()}<p class="card-transcript" lang="am">{profile.referenceText||profile.sourceMedia?.text||$uiText('Open this card to hear the reference voice.')}</p>{/snippet}
                 {@render referenceBody()}
               </WorkspaceCard>
-            {:else}<p class="library-empty">{profilesLoading?'Loading reference voices…':'No saved reference voices yet. The default voice is ready to use when speech tools are installed.'}</p>{/each}
+            {:else}<p class="library-empty">{profilesLoading?$uiText('Loading reference voices…'):$uiText('No saved reference voices yet. The default voice is ready to use when speech tools are installed.')}</p>{/each}
           </div>
         </div>
       </details>
       </section>
       {#snippet speechComposer()}
-      <section class="speech-composer" class:card-composer={!!regeneration} id="speech-composer" aria-label="Speech script">
-        <header class="composer-heading"><div><h2>{regeneration?'Edit speech':'Synthesize speech'}</h2><p>{regeneration?'Adjust the script, voice or controls, then regenerate. Each version stays in this card.':'Write or paste text, then select a voice.'}</p></div><span class="language-tag">Amharic</span></header>
-        <label class="script-label" for="voice-script">Script</label>
+      <section class="speech-composer" class:card-composer={!!regeneration} id="speech-composer" aria-label={$uiText("Speech script")}>
+        <header class="composer-heading"><div><h2>{regeneration?$uiText('Edit speech'):$uiText('Synthesize speech')}</h2><p>{regeneration?$uiText('Adjust the script, voice or controls, then regenerate. Each version stays in this card.'):$uiText('Write or paste text, then select a voice.')}</p></div><span class="language-tag">{$uiText("Amharic")}</span></header>
+        <label class="script-label" for="voice-script">{$uiText("Script")}</label>
         <textarea class="voice-script" id="voice-script" bind:this={scriptInput} disabled={locked} maxlength="12000" lang="am" bind:value={text} spellcheck="false" oninput={()=>generationError=''} placeholder="የሚነበበውን ጽሑፍ እዚህ ይጻፉ…" aria-describedby="script-help"></textarea>
-        <div class="voice-script-meta"><span id="script-help">Write or paste the text to turn into audio.</span><span>{Array.from(text).length.toLocaleString()} / 12,000</span></div>
+        <div class="voice-script-meta"><span id="script-help">{$uiText("Write or paste the text to turn into audio.")}</span><span>{Array.from(text).length.toLocaleString()} / 12,000</span></div>
         <SpeechTextCheck prepared={preparedText} disabled={locked} onApply={()=>text=preparedText.text}/>
         <div class="voice-controls">
-          <div class="voice-style"><span class="voice-avatar" aria-hidden="true">≋</span><div><label for="voice-choice">Choose a voice</label><select id="voice-choice" value={style} disabled={locked} onchange={selectVoice}>
-            <option value="preset:default">Default voice</option>
-            {#if style.startsWith('profile:') && !selectedProfile}<option value={style} disabled>Loading saved voice…</option>{/if}
-            <optgroup label="Saved reference voices">{#each profiles as profile}<option value={`profile:${profile.id}`}>{profile.name}{profile.preset?' · noncommercial preview':''}</option>{/each}</optgroup>
-            {#if reference}<option value="reference">{reference.name} · Current reference</option>{/if}
-            <option value="import">Import a new voice…</option>
+          <div class="voice-style"><span class="voice-avatar" aria-hidden="true">≋</span><div><label for="voice-choice">{$uiText("Choose a voice")}</label><select id="voice-choice" value={style} disabled={locked} onchange={selectVoice}>
+            <option value="preset:default">{$uiText("Default voice")}</option>
+            {#if style.startsWith('profile:') && !selectedProfile}<option value={style} disabled>{$uiText("Loading saved voice…")}</option>{/if}
+            <optgroup label={$uiText("Saved reference voices")}>{#each profiles as profile}<option value={`profile:${profile.id}`}>{profile.name}{profile.preset?' · noncommercial preview':''}</option>{/each}</optgroup>
+            {#if reference}<option value="reference">{reference.name} {$uiText("· Current reference")}</option>{/if}
+            <option value="import">{$uiText("Import a new voice…")}</option>
           </select></div></div>
-          <button class="secondary reference-import" disabled={locked} onclick={manageVoices} aria-expanded={voicesOpen} aria-controls="voice-library">Manage voices</button>
+          <button class="secondary reference-import" disabled={locked} onclick={manageVoices} aria-expanded={voicesOpen} aria-controls="voice-library">{$uiText("Manage voices")}</button>
         </div>
         <SpeechControls bind:values={speechControls} capabilities={controlCapabilities} disabled={locked} error={controlsError} onReset={resetSpeechControls}/>
-        {#if voiceTools&&!voiceTools.consent}<div class="voice-consent"><p>Only use reference recordings you have the right to use. Studio is licensed for non-commercial use; model licenses are separate.</p><button class="secondary" onclick={grant}>I have permission to use this recording</button></div>{/if}
+        {#if voiceTools&&!voiceTools.consent}<div class="voice-consent"><p>Only use reference recordings you have the right to use. Studio is licensed for non-commercial use; model licenses are separate.</p><button class="secondary" onclick={grant}>{$uiText("I have permission to use this recording")}</button></div>{/if}
         <div class="voice-action-bar">
-          <div class="generation-status"><p id="generation-readiness" role="status">{voiceTaskActive?voiceTools?.stage||(preparing?'Preparing speech tools…':'Generating your speech…'):generationIssue?.message||'Ready to generate speech on this computer.'}</p>{#if voiceTaskActive}<progress aria-label={preparing?'Speech tools download progress':'Speech generation progress'} max="100" value={downloadPercent}></progress>{/if}</div>
-          <div class="voice-generate"><button aria-describedby="generation-readiness" disabled={!!generationIssue} onclick={generate}>{generating?'Generating…':regeneration?'Regenerate speech':'Generate speech'}</button>
-            {#if regeneration}<button class="secondary" disabled={locked} onclick={newSpeech}>Done editing</button>{/if}
-            {#if generationIssue?.code==='setup'}<button class="secondary" disabled={locked} onclick={prepare}>Download speech tools</button>{/if}
-            {#if voiceTaskActive}<button class="secondary" onclick={cancel}>Cancel voice task</button>{/if}
+          <div class="generation-status"><p id="generation-readiness" role="status">{voiceTaskActive?voiceTools?.stage||(preparing?$uiText('Preparing speech tools…'):$uiText('Generating your speech…')):generationIssue?.message||$uiText('Ready to generate speech on this computer.')}</p>{#if voiceTaskActive}<progress aria-label={preparing?$uiText('Speech tools download progress'):$uiText('Speech generation progress')} max="100" value={downloadPercent}></progress>{/if}</div>
+          <div class="voice-generate"><button aria-describedby="generation-readiness" disabled={!!generationIssue} onclick={generate}>{generating?$uiText('Generating…'):regeneration?$uiText('Regenerate speech'):$uiText('Generate speech')}</button>
+            {#if regeneration}<button class="secondary" disabled={locked} onclick={newSpeech}>{$uiText("Done editing")}</button>{/if}
+            {#if generationIssue?.code==='setup'}<button class="secondary" disabled={locked} onclick={prepare}>{$uiText("Download speech tools")}</button>{/if}
+            {#if voiceTaskActive}<button class="secondary" onclick={cancel}>{$uiText("Cancel voice task")}</button>{/if}
           </div>
         </div>
         {#if generationError}<p class="generation-error" role="alert">{generationError}</p>{/if}
-        <div class="composer-footnote"><span>Script saved with generated audio.</span><details class="speech-tools"><summary>Speech tools</summary><div><button class="voice-setup-link" disabled={locked} onclick={refreshTools}>Check speech tools</button><button class="voice-setup-link" onclick={onSetup}>Settings &amp; model details</button></div></details></div>
+        <div class="composer-footnote"><span>{$uiText("Script saved with generated audio.")}</span><details class="speech-tools"><summary>{$uiText("Speech tools")}</summary><div><button class="voice-setup-link" disabled={locked} onclick={refreshTools}>{$uiText("Check speech tools")}</button><button class="voice-setup-link" onclick={onSetup}>{$uiText("Settings & model details")}</button></div></details></div>
       </section>
       {/snippet}
-      {#if !regeneration}{@render speechComposer()}{:else}<div class="new-speech-toolbar"><span>Editing {regeneration.name}</span><button class="secondary" disabled={locked} onclick={newSpeech}>New speech</button></div>{/if}
+      {#if !regeneration}{@render speechComposer()}{:else}<div class="new-speech-toolbar"><span>Editing {regeneration.name}</span><button class="secondary" disabled={locked} onclick={newSpeech}>{$uiText("New speech")}</button></div>{/if}
       {#if inputError}<p class="notice" role="alert">{inputError}</p>{/if}
         {#snippet referenceBody()}<div class="reference-card-body" id="voice-reference-editor">
-    <RecordingPanel title="Reference recording" label="Reference recording"><div class="reference-details">
+    <RecordingPanel title={$uiText("Reference recording")} label={$uiText("Reference recording")}><div class="reference-details">
       {#if activeReference}
-        <div class="reference-file"><div><strong>{selectedProfile ? selectedProfile.name : activeReference.name}</strong><span>{(activeReference.size / 1024 / 1024).toFixed(1)} MB · {selectedProfile ? 'Saved reference voice' : 'Current reference recording'}</span></div><button class="secondary" disabled={locked} onclick={() => fileInput?.click()}>Replace recording</button><button class="secondary" disabled={locked} onclick={() => { trimBackup=null;reference = null;referenceMedia=null;referenceText='';style = 'preset:default'; inputError = ''; }}>Clear selection</button></div>
-        <AudioTrim bind:this={referencePlayer} file={activeReference} src={referenceUrl} label="Reference voice" id="voice-reference" disabled={locked} bind:busy={trimBusy} onApply={useTrimmed}/>
-        {#if trimBackup}<button class="secondary undo-trim" disabled={locked} onclick={undoTrim}>Undo trim</button>{/if}
-      {:else}<button class="secondary reference-import" disabled={locked} onclick={() => fileInput?.click()}>Import reference voice</button><p>Choose a clear recording to prepare this voice.</p>{/if}
-      {#if reference && style === 'reference'}<div class="save-reference"><label for="profile-name">Save a project voice profile</label><div><input id="profile-name" disabled={locked} maxlength="80" bind:value={profileName} placeholder="Give this voice a name"/><button class="secondary" disabled={locked || profilesLoading || !profileName.trim()} onclick={storeReference}>{saving ? 'Saving…' : 'Save reference profile'}</button></div></div>{/if}
+        <div class="reference-file"><div><strong>{selectedProfile ? selectedProfile.name : activeReference.name}</strong><span>{(activeReference.size / 1024 / 1024).toFixed(1)} MB · {selectedProfile ? $uiText('Saved reference voice') : $uiText('Current reference recording')}</span></div><button class="secondary" disabled={locked} onclick={() => fileInput?.click()}>{$uiText("Replace recording")}</button><button class="secondary" disabled={locked} onclick={() => { trimBackup=null;reference = null;referenceMedia=null;referenceText='';style = 'preset:default'; inputError = ''; }}>{$uiText("Clear selection")}</button></div>
+        <AudioTrim bind:this={referencePlayer} file={activeReference} src={referenceUrl} label={$uiText("Reference voice")} id="voice-reference" disabled={locked} bind:busy={trimBusy} onApply={useTrimmed}/>
+        {#if trimBackup}<button class="secondary undo-trim" disabled={locked} onclick={undoTrim}>{$uiText("Undo trim")}</button>{/if}
+      {:else}<button class="secondary reference-import" disabled={locked} onclick={() => fileInput?.click()}>{$uiText("Import reference voice")}</button><p>{$uiText("Choose a clear recording to prepare this voice.")}</p>{/if}
+      {#if reference && style === 'reference'}<div class="save-reference"><label for="profile-name">{$uiText("Save a project voice profile")}</label><div><input id="profile-name" disabled={locked} maxlength="80" bind:value={profileName} placeholder={$uiText("Give this voice a name")}/><button class="secondary" disabled={locked || profilesLoading || !profileName.trim()} onclick={storeReference}>{saving ? $uiText('Saving…') : $uiText('Save reference profile')}</button></div></div>{/if}
       {#if selectedProfile}<label class="voice-card-select"><input type="checkbox" aria-label="Select current voice profile" disabled={locked} checked={profileSelected.includes(recordingSelectionKey('voice-profile',selectedProfile.id))} onchange={event=>{if(selectedProfile)profileSelected=toggleRecordingSelection(profileSelected,'voice-profile',selectedProfile.id,event.currentTarget.checked);}}/>Select profile</label>{/if}
-      {#if referenceContext?.editedRegions.length}<p>Contains edited or generated speech.</p>{/if}
+      {#if referenceContext?.editedRegions.length}<p>{$uiText("Contains edited or generated speech.")}</p>{/if}
       <small>Stored locally. Profiles hold your reference recording; compatible voice tools generate speech from it.</small>
     </div></RecordingPanel>
-  {#if activeReference}<RecordingActions source={{kind:'file',file:activeReference,context:referenceContext,text:referenceText}} label="reference recording" owner="tts" disabled={locked}/>{/if}
-  {#if activeReference}<label for="voice-reference-text">{voiceTools?.requiresReferenceText===false?'Reference transcript (optional)':'Exact words in the reference WAV'}</label><textarea id="voice-reference-text" disabled={locked} lang="am" bind:value={referenceText} rows="2" placeholder="Transcribe the reference recording exactly."></textarea>{/if}
-  <button class="secondary use-reference" disabled={locked||!activeReference} onclick={showScript}>Use this voice in script</button>
+  {#if activeReference}<RecordingActions source={{kind:'file',file:activeReference,context:referenceContext,text:referenceText}} label={$uiText("reference recording")} owner="tts" disabled={locked}/>{/if}
+  {#if activeReference}<label for="voice-reference-text">{voiceTools?.requiresReferenceText===false?$uiText('Reference transcript (optional)'):$uiText('Exact words in the reference WAV')}</label><textarea id="voice-reference-text" disabled={locked} lang="am" bind:value={referenceText} rows="2" placeholder={$uiText("Transcribe the reference recording exactly.")}></textarea>{/if}
+  <button class="secondary use-reference" disabled={locked||!activeReference} onclick={showScript}>{$uiText("Use this voice in script")}</button>
   </div>{/snippet}
 
-      <section class="generated-library" aria-label="Generated audio">
-        <header class="results-heading"><h2>Generated audio</h2><span>{generations.length} {generations.length===1?'recording':'recordings'}</span></header>
+      <section class="generated-library" aria-label={$uiText("Generated audio")}>
+        <header class="results-heading"><h2>{$uiText("Generated audio")}</h2><span>{generations.length} {generations.length===1?$uiText('recording'):$uiText('recordings')}</span></header>
         <div class="voice-card-list">
           {#each generations as item (item.id)}
             {@const active=synthesisProject===item.id?selectedVersion:undefined}
@@ -287,14 +288,14 @@
             <WorkspaceCard id={workspaceCardId('voice-project',item.id)} name={takeTitle(item)} rename={{kind:'voice-project',id:item.id}} detail={`${item.versionCount??1} ${(item.versionCount??1)===1?'version':'versions'}`} expanded={synthesisProject===item.id&&!generationCollapsed} disabled={locked} checked={historySelected.includes(recordingSelectionKey('voice-project',item.id))} onChecked={checked=>historySelected=toggleRecordingSelection(historySelected,'voice-project',item.id,checked)} onOpen={()=>toggleGeneration(item)}>
               {#snippet summary()}<p class="card-transcript" lang="am">{item.text}</p>{/snippet}
               <div class="generated-card-body">
-                <div class="version-toolbar"><label>Audio version <select aria-label="Audio version" value={versionId} disabled={locked} onchange={event=>selectVersion(event.currentTarget.value)}>{#each versions as version,index}<option value={version.projectId}>Version {index+1}{version.created?` · ${new Date(version.created*1000).toLocaleString()}`:''}</option>{/each}</select></label>{#if regeneration?.groupId!==item.id}<button class="secondary" disabled={locked||!active} onclick={()=>regenerate(item)}>Edit &amp; regenerate</button>{/if}</div>
+                <div class="version-toolbar"><label>{$uiText("Audio version")} <select aria-label={$uiText("Audio version")} value={versionId} disabled={locked} onchange={event=>selectVersion(event.currentTarget.value)}>{#each versions as version,index}<option value={version.projectId}>{$uiText("Version")} {index+1}{version.created?` · ${new Date(version.created*1000).toLocaleString()}`:''}</option>{/each}</select></label>{#if regeneration?.groupId!==item.id}<button class="secondary" disabled={locked||!active} onclick={()=>regenerate(item)}>{$uiText("Edit & regenerate")}</button>{/if}</div>
                 {#if regeneration?.groupId===item.id}{@render speechComposer()}{:else}<div class="generated-script"><p class="card-transcript" lang="am">{active?.text??item.text}</p></div>{/if}
-                <details class="take-settings"><summary>Generation settings</summary>{#if settings}<dl>{#if settings.temperature!==undefined}<div><dt>Temperature</dt><dd>{settings.temperature}</dd></div>{/if}{#if settings.speed!==undefined}<div><dt>Speaking speed</dt><dd>{settings.speed}×</dd></div>{/if}{#if settings.duration!==undefined}<div><dt>Target duration</dt><dd>{settings.duration} seconds</dd></div>{/if}{#if settings.numSteps!==undefined}<div><dt>Generation steps</dt><dd>{settings.numSteps}</dd></div>{/if}{#if settings.sentencePause!==undefined}<div><dt>Sentence pause</dt><dd>{settings.sentencePause} seconds</dd></div>{/if}<div><dt>Variation seed</dt><dd>{settings.seed}</dd></div></dl>{:else}<p>Settings were not recorded for this older take.</p>{/if}{#if active?.reference}<p>Voice: {active.reference.voice.label}<br/>Reference: {active.reference.name}</p>{/if}{#if active?.result?.model}<p>Model: {active.result.model} {active.result.model_version??''}<br/>Revision: {active.result.revision??'Not recorded'}</p>{/if}<button class="secondary" disabled={!active||locked} onclick={exportVersion}>Export version metadata</button></details>
-                {#if generatedUrl&&synthesisProject}<RecordingActions source={{kind:'synthesis',id:versionId}} label="generated speech" owner="tts" disabled={locked} copyPath/>{/if}
-                {#if generatedUrl}<RecordingPanel title="Generated speech">{#snippet actions()}<label class="voice-card-select"><input type="checkbox" aria-label="Select current generated speech" disabled={locked} checked={historySelected.includes(recordingSelectionKey('voice-project',synthesisProject))} onchange={event=>historySelected=toggleRecordingSelection(historySelected,'voice-project',synthesisProject,event.currentTarget.checked)}/>Select recording</label>{/snippet}<WaveformPlayer src={generatedUrl} label="Generated speech" id="voice-synthesis"/></RecordingPanel>{/if}
+                <details class="take-settings"><summary>{$uiText("Generation settings")}</summary>{#if settings}<dl>{#if settings.temperature!==undefined}<div><dt>{$uiText("Temperature")}</dt><dd>{settings.temperature}</dd></div>{/if}{#if settings.speed!==undefined}<div><dt>{$uiText("Speaking speed")}</dt><dd>{settings.speed}×</dd></div>{/if}{#if settings.duration!==undefined}<div><dt>{$uiText("Target duration")}</dt><dd>{settings.duration} {$uiText("seconds")}</dd></div>{/if}{#if settings.numSteps!==undefined}<div><dt>{$uiText("Generation steps")}</dt><dd>{settings.numSteps}</dd></div>{/if}{#if settings.sentencePause!==undefined}<div><dt>{$uiText("Sentence pause")}</dt><dd>{settings.sentencePause} {$uiText("seconds")}</dd></div>{/if}<div><dt>{$uiText("Variation seed")}</dt><dd>{settings.seed}</dd></div></dl>{:else}<p>Settings were not recorded for this older take.</p>{/if}{#if active?.reference}<p>{$uiText("Voice:")} {active.reference.voice.label}<br/>{$uiText("Reference:")} {active.reference.name}</p>{/if}{#if active?.result?.model}<p>{$uiText("Model:")} {active.result.model} {active.result.model_version??''}<br/>{$uiText("Revision:")} {active.result.revision??$uiText('Not recorded')}</p>{/if}<button class="secondary" disabled={!active||locked} onclick={exportVersion}>{$uiText("Export version metadata")}</button></details>
+                {#if generatedUrl&&synthesisProject}<RecordingActions source={{kind:'synthesis',id:versionId}} label={$uiText("generated speech")} owner="tts" disabled={locked} copyPath/>{/if}
+                {#if generatedUrl}<RecordingPanel title={$uiText("Generated speech")}>{#snippet actions()}<label class="voice-card-select"><input type="checkbox" aria-label="Select current generated speech" disabled={locked} checked={historySelected.includes(recordingSelectionKey('voice-project',synthesisProject))} onchange={event=>historySelected=toggleRecordingSelection(historySelected,'voice-project',synthesisProject,event.currentTarget.checked)}/>{$uiText("Select recording")}</label>{/snippet}<WaveformPlayer src={generatedUrl} label={$uiText("Generated speech")} id="voice-synthesis"/></RecordingPanel>{/if}
               </div>
             </WorkspaceCard>
-          {:else}<p class="results-empty">Your generated recordings will appear here with playback and export options.</p>{/each}
+          {:else}<p class="results-empty">{$uiText("Your generated recordings will appear here with playback and export options.")}</p>{/each}
         </div>
       </section>
     </div>

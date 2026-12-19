@@ -1,6 +1,6 @@
 <script lang="ts">
+  import {uiText} from './interface-language.js';
   import NoiseReductionControl from './NoiseReductionControl.svelte';
-  import {prepareRecordingFile} from './recording-transfer.js';
   import { onMount, tick } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   import {recordingTitles,displayRecordingTitle,forgetRecordingTitles} from './recording-titles.js';
@@ -22,10 +22,11 @@
   type Job={id:string;state:string;stage:string;error?:string;transcriptId?:string};
   let status=$state<{state:string;message:string;modelVersion?:string}>({state:'checking',message:'Checking local voice tools…'});
   let history=$state<Transcript[]>([]);
-  let recordings=$state<{id:string;name:string}[]>([]);
+  let recordings=$state<import('./audio-preview').ImportedRecording[]>([]);
   const drafts=$derived(recordings.filter(item=>!history.some(transcript=>transcript.source_recording_id===item.id)));
   let expandedId=$state<string|null>(null);
-  let imported=$state<{id:string;name:string}|null>(null);
+  let imported=$state<import('./audio-preview').ImportedRecording|null>(null);
+  let audioPreview=$state<import('./audio-preview').AudioPreview|null>(null);
   let pendingOpen=$state(true);
   let previewUrl=$state('');
   let job=$state<Job|null>(null);
@@ -117,24 +118,34 @@
     if(busy||active||deleting||batchDeleting)return;
     opening++;busy=true;error='';
     try{
-      const source=await invoke<{name:string;bytes:number[]}>('get_transcription_recording_audio',{audioId:id});
+      const source=await invoke<{name:string;bytes:number[];mediaType?:string;preview?:import('./audio-preview').AudioPreview}>('get_transcription_recording_audio',{audioId:id});
       if(!alive)return;
-      releasePreview();previewUrl=URL.createObjectURL(new Blob([new Uint8Array(source.bytes)],{type:'audio/wav'}));
-      imported={id,name:source.name};pendingOpen=true;job=null;expandedId=null;
+      releasePreview();audioPreview=source.preview??null;previewUrl=URL.createObjectURL(new Blob([new Uint8Array(source.bytes)],{type:source.mediaType??'audio/wav'}));
+      imported=recordings.find(item=>item.id===id)??{id,name:source.name};pendingOpen=true;job=null;expandedId=null;
       await tick();scrollToWorkspaceCard(`draft-${id}`);
     }catch{error='This recording could not be opened. Please retry.';}
     finally{busy=false;}
   }
   async function receiveRecording(value:import('./recording-transfer.js').RecordingPackage,input?:import('./recording-transfer.js').RecordingInput){if(busy||active||deleting||batchDeleting)throw Error('Finish the current task before importing another recording.');busy=true;error='';try{const received=await importRecordingHistory(value,input);if(!alive)return;await Promise.all([loadHistory(),loadRecordings()]);if(received.transcript){expandedId=received.transcript.id;imported=null;releasePreview();}else if(received.imported){imported=received.imported;expandedId=null;pendingOpen=true;releasePreview();previewUrl=URL.createObjectURL(new Blob([new Uint8Array(value.bytes)],{type:'audio/wav'}));}}finally{if(alive)busy=false;}}
+  async function importInput(input:import('./recording-transfer.js').RecordingInput){
+    if(input.kind==='file'&&!input.context&&!input.text){await choose(input.file);return true;}
+    if(input.kind==='path'&&/\.(mp3|flac|ogg|m4a)["']?$/i.test(input.path.trim())){
+      if(busy||active||deleting||batchDeleting)throw Error('Finish the current task before importing another recording.');
+      busy=true;error='';
+      try{const next=await invoke<import('./audio-preview').ImportedRecording>('import_transcription_path',{path:input.path});recordings=[next,...recordings.filter(i=>i.id!==next.id)];imported=next;pendingOpen=true;expandedId=null;job=null;releasePreview();}
+      finally{busy=false;}
+      if(imported)await openRecording(imported.id);return true;
+    }
+    return false;
+  }
   async function choose(file?:File){
     if(!file||busy||active||deleting||batchDeleting||!desktop)return;
     error=transcriptionFileError(file);if(error)return;
     opening++;busy=true;
     try{
-      file=await prepareRecordingFile(file);
-      const next=await invoke<{id:string;name:string}>('import_transcription_audio',{name:file.name,bytes:Array.from(new Uint8Array(await file.arrayBuffer()))});
+      const next=await invoke<import('./audio-preview').ImportedRecording>('import_transcription_audio',{name:file.name,bytes:Array.from(new Uint8Array(await file.arrayBuffer()))});
       if(!alive)return;
-      releasePreview();recordings=[next,...recordings.filter(item=>item.id!==next.id)];previewUrl=URL.createObjectURL(file);imported=next;pendingOpen=true;job=null;expandedId=null;
+      releasePreview();audioPreview=next.preview??null;recordings=[next,...recordings.filter(item=>item.id!==next.id)];previewUrl=URL.createObjectURL(file);imported=next;pendingOpen=true;job=null;expandedId=null;
       try{await loadRecordings();}catch{error='Your transcription card is saved; the history could not refresh.';}
     }catch(cause){error=typeof cause==='string'?cause:cause instanceof Error?cause.message:'We could not import this recording. Check the file and available storage.';}
     finally{busy=false;if(fileInput)fileInput.value='';}
@@ -161,14 +172,14 @@
       await tick();scrollToWorkspaceCard(`transcript-${next.transcriptId}`);
     }else if(next.state==='failed')error=next.error||'Recognition failed. Your recording is saved for retry.';
   }
-  async function start(){
+  async function start(channelChoice?:string){
     if(!imported||busy||active||deleting||batchDeleting||status.state!=='ready')return;
     busy=true;error='';
-    try{job=await invoke<Job>('start_transcription',{audioId:imported.id});await finished(job);}
-    catch{error='Recognition could not start. Check voice tools, then try again.';}
+    try{job=await invoke<Job>('start_transcription',{audioId:imported.id,channelChoice:channelChoice||null});await finished(job);}
+    catch(cause){error=typeof cause==='string'?cause:'Recognition could not start. Check voice tools, then try again.';}
     finally{busy=false;}
   }
-  async function retranscribe(transcript:Transcript){if(!transcript.source_recording_id||busy||active||deleting||batchDeleting)return;imported={id:transcript.source_recording_id,name:transcript.name};await start();}
+  async function retranscribe(transcript:Transcript){if(!transcript.source_recording_id||busy||active||deleting||batchDeleting)return;imported=recordings.find(i=>i.id===transcript.source_recording_id)??{id:transcript.source_recording_id,name:transcript.name};await start(transcript.audio_selection?(transcript.audio_selection.channel===null?'mix':String(transcript.audio_selection.channel)):undefined);}
   async function cancel(){if(job)try{await invoke('cancel_transcription',{jobId:job.id});}catch{error='Could not cancel yet. Please try again.';}}
   async function poll(){
     if(!job||!active||!alive)return;
@@ -193,22 +204,22 @@
   }
   function dropRecording(event:DragEvent){if(event.target instanceof Element&&event.target.closest('textarea,input')&&!Array.from(event.dataTransfer?.types??[]).some(type=>type==='application/x-ethiopic-studio-recording'||type==='Files'))return;event.preventDefault();event.stopPropagation();try{requestRecordingTransfer('transcription',readRecordingDrop(event.dataTransfer));}catch(cause){error=cause instanceof Error?cause.message:'Drop a recording card or audio file.';}}
 </script>
-<div class="transcription-root" role="region" aria-label="Transcription workspace" ondragover={event=>event.preventDefault()} ondrop={dropRecording}>
+<div class="transcription-root" role="region" aria-label={$uiText("Transcription workspace")} ondragover={event=>event.preventDefault()} ondrop={dropRecording}>
   <RecordingWorkspace {history} {drafts} selectedId={imported?.id??expandedId??''} bind:historyOpen onSelect={selectHistory} onDelete={requestDelete} onRefresh={refreshHistory} busy={busy||active||deleting} bind:selection bind:batchBusy={batchDeleting} onBatchDelete={deleteBatch}>
     {#snippet children()}
       {#if notice}<p class="workspace-notice" role="status">{notice}</p>{/if}
       {#if error}<p class="workspace-error" role="alert">{error}</p>{/if}
-      {#if job&&active}<div class="workspace-progress" role="status"><span>{job.stage||job.state}</span><progress aria-label="Transcription in progress"></progress><button class="secondary" onclick={cancel}>Cancel</button></div>{/if}
-      {#each drafts as item (item.id)}<DraftRecordingCard draft={item} opened={imported?.id===item.id&&pendingOpen} src={imported?.id===item.id?previewUrl:''} running={imported?.id===item.id&&active} busy={busy||active||deleting} ready={status.state==='ready'} onOpen={()=>{if(imported?.id===item.id)pendingOpen=!pendingOpen;else void openRecording(item.id);}} onStart={start} onDelete={()=>requestDelete(item.id,'recording')} checked={selection.includes(recordingSelectionKey('recording',item.id))} selectionDisabled={busy||active||deleting||batchDeleting} onChecked={checked=>toggleChecked(item.id,'recording',checked)}/>{/each}
+      {#if job&&active}<div class="workspace-progress" role="status"><span>{job.stage||job.state}</span><progress aria-label={$uiText("Transcription in progress")}></progress><button class="secondary" onclick={cancel}>{$uiText("Cancel")}</button></div>{/if}
+      {#each drafts as item (item.id)}<DraftRecordingCard draft={item} opened={imported?.id===item.id&&pendingOpen} src={imported?.id===item.id?previewUrl:''} preview={imported?.id===item.id?audioPreview:null} running={imported?.id===item.id&&active} busy={busy||active||deleting} ready={status.state==='ready'} onOpen={()=>{if(imported?.id===item.id)pendingOpen=!pendingOpen;else void openRecording(item.id);}} onStart={start} onDelete={()=>requestDelete(item.id,'recording')} checked={selection.includes(recordingSelectionKey('recording',item.id))} selectionDisabled={busy||active||deleting||batchDeleting} onChecked={checked=>toggleChecked(item.id,'recording',checked)}/>{/each}
       {#each history as item,i (item.id)}<TranscriptCard onTranscribe={status.state==='ready'?()=>retranscribe(item):undefined} transcript={item} number={i+1} expanded={expandedId===item.id} onToggle={()=>toggleCard(item.id)} onUpdated={updated} onDelete={()=>requestDelete(item.id,'transcript')} deleteDisabled={busy||active||deleting||batchDeleting} checked={selection.includes(recordingSelectionKey('transcript',item.id))} selectionDisabled={busy||active||deleting||batchDeleting} onChecked={checked=>toggleChecked(item.id,'transcript',checked)}/>{/each}
-      {#if !history.length&&!drafts.length}<div class="recording-empty"><h2>Your recordings, in words</h2><p>Import audio to create your first transcript.</p></div>{/if}
+      {#if !history.length&&!drafts.length}<div class="recording-empty"><h2>{$uiText("Your recordings, in words")}</h2><p>{$uiText("Import audio to create your first transcript.")}</p></div>{/if}
     {/snippet}
     {#snippet input()}
-      <RecordingInput target="transcription" onReceive={receiveRecording} disabled={busy||active||deleting||batchDeleting}/>
+      <RecordingInput target="transcription" onReceive={receiveRecording} onImportInput={importInput} disabled={busy||active||deleting||batchDeleting}/>
       <NoiseReductionControl disabled={busy||active||deleting||batchDeleting}/>
-      {#if status.state!=='ready'}<p class="input-status" role="status">{status.state==='checking'?'Checking voice tools…':'Set up Amharic voice tools to start.'}<button onclick={onSetup}>Open setup</button><button onclick={refreshStatus} disabled={status.state==='checking'}>Check again</button></p>{/if}
-      <input class="audio-file-input" tabindex="-1" type="file" accept=".wav,.mp3,.flac,.ogg,.m4a" bind:this={fileInput} disabled={!desktop||busy||active||deleting||batchDeleting} aria-label="Choose audio recording" onchange={()=>choose(fileInput?.files?.[0])}/>
-      <div class="source-controls"><button class="import-button" aria-label="Import recording" title="Import recording" onclick={()=>fileInput?.click()} disabled={!desktop||busy||active||deleting||batchDeleting}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-4 4 4-4 4 4M4 15v6h16v-6"/></svg></button><span>{busy?'Opening recording…':'Choose or drop an audio recording'}</span></div>
+      {#if status.state!=='ready'}<p class="input-status" role="status">{status.state==='checking'?$uiText('Checking voice tools…'):$uiText('Set up Amharic voice tools to start.')}<button onclick={onSetup}>{$uiText("Open setup")}</button><button onclick={refreshStatus} disabled={status.state==='checking'}>{$uiText("Check again")}</button></p>{/if}
+      <input class="audio-file-input" tabindex="-1" type="file" accept=".wav,.mp3,.flac,.ogg,.m4a" bind:this={fileInput} disabled={!desktop||busy||active||deleting||batchDeleting} aria-label={$uiText("Choose audio recording")} onchange={()=>choose(fileInput?.files?.[0])}/>
+      <div class="source-controls"><button class="import-button" aria-label={$uiText("Import recording")} title={$uiText("Import recording")} onclick={()=>fileInput?.click()} disabled={!desktop||busy||active||deleting||batchDeleting}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-4 4 4-4 4 4M4 15v6h16v-6"/></svg></button><span>{busy?$uiText('Opening recording…'):'Choose or drop an audio recording'}</span></div>
     {/snippet}
   </RecordingWorkspace>
 </div>

@@ -1,11 +1,12 @@
 <script lang="ts">
+  import {uiText} from './interface-language.js';
  import {appUpdates,dismissAppUpdate,openAppUpdate} from './app-updates';
  let {onSettings,home=false}:{onSettings:()=>void;home?:boolean}=$props();
 </script>
 {#if $appUpdates?.availableUpdate&&(home||$appUpdates.showNotification)}
- <div class="update-notice" class:home role="status" aria-label={home?'Home app update':'App update available'}>
-  <span><strong>{home?'A new version is available':'Update available'}</strong> · {$appUpdates.availableUpdate.version}</span>
-  <div><button class="secondary" onclick={openAppUpdate}>View update</button><button class="secondary" onclick={onSettings}>Details</button>{#if !home}<button class="secondary" onclick={dismissAppUpdate} aria-label="Dismiss update notification">Later</button>{/if}</div>
+ <div class="update-notice" class:home role="status" aria-label={home?$uiText('Home app update'):$uiText('App update available')}>
+  <span><strong>{home?'A new version is available':$uiText('Update available')}</strong> · {$appUpdates.availableUpdate.version}</span>
+  <div><button class="secondary" onclick={openAppUpdate}>{$uiText("View update")}</button><button class="secondary" onclick={onSettings}>{$uiText("Details")}</button>{#if !home}<button class="secondary" onclick={dismissAppUpdate} aria-label={$uiText("Dismiss update notification")}>{$uiText("Later")}</button>{/if}</div>
  </div>
 {/if}
 <style>

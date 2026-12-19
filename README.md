@@ -52,6 +52,11 @@ Update checks share the app version, platform and a random installation ID for
 basic usage counts. You can disable sharing the ID separately. Recordings,
 transcripts and file paths are never included in update checks.
 
+Stereo and multichannel transcription recordings mix all channels by default;
+you can select an individual channel instead. Longer compressed recordings use
+disk-backed preparation, with the original recording preserved. The interface
+can be switched between English and Amharic in Settings.
+
 ## Platforms
 
 - **macOS:** Apple Silicon, macOS 14 or later; the main preview platform.
